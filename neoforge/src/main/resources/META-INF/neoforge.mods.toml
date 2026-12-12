@@ -9,7 +9,7 @@ version = "${version}"
 displayName = "UnderGrass"
 authors = "wjx-cookie"
 description = '''
-A Minecraft mod that adds a new dimension beneath the grass.
+A Minecraft mod about a microscopic world inside a grass block.
 '''
 logoFile = "assets/undergrass/icon.png"
 displayURL = "https://github.com/wjx-cookie/UnderGrass"

@@ -3,7 +3,7 @@
   "id": "undergrass",
   "version": "${version}",
   "name": "UnderGrass",
-  "description": "A Minecraft mod that adds a new dimension beneath the grass.",
+  "description": "A Minecraft mod about a microscopic world inside a grass block.",
   "authors": [
     "wjx-cookie"
   ],
