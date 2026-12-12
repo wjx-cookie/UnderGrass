@@ -20,4 +20,12 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
       - name: Build
-        run: ./gradlew build --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew build --stacktrace 2>&1 | tee build.log
+      - name: Annotate errors
+        if: failure()
+        run: |
+          grep -E 'error:|FAILURE:|What went wrong|Could not|Caused by:|Execution failed|Cannot|unresolved|not found' build.log \
+            | head -50 \
+            | while IFS= read -r line; do echo "::error::${line:0:700}"; done || true
