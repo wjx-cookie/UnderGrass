@@ -3,7 +3,6 @@ package undergrass.fabric;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.world.item.CreativeModeTabs;
-import net.minecraft.world.item.ItemStack;
 
 import undergrass.ExampleMod;
 import undergrass.registry.UGRegistries;
@@ -20,6 +19,6 @@ public final class ExampleModFabric implements ModInitializer {
 
         // 按原版门惯例把门物品放进建筑方块标签；不提供合成配方。
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.BUILDING_BLOCKS)
-                .register(entries -> entries.add(new ItemStack(UGRegistries.SHRINK_DOOR_ITEM.get())));
+                .register(entries -> entries.accept(UGRegistries.SHRINK_DOOR_ITEM.get()));
     }
 }
