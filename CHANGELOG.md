@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Custom spore particle and texture; oak door textures as placeholders.
 - `undergrass:undergrass` dimension with self-authored noise settings `undergrass:micro`: no oceans (only small ponds), pure grass surface over dirt, gentle relief, slightly broken ground, no biomes yet. The door is not the dimension entrance.
 - Pollen line, first batch: `undergrass:pollen` nest block (finalized 8×8 pale-yellow three-shade texture, heavy-core model borrowed, gravity, unbreakable, replaced directly by placement) and `undergrass:pollen_bottle` (glass bottle collects it and pours it back, returning a glass bottle). Nest occupancy follows the vanilla `BeehiveBlockEntity` `Bees` list (`entity_data` / `ticks_in_hive` / `min_ticks_in_hive`) and travels as `BLOCK_ENTITY_DATA`; the block carries a horizontal `facing` like a beehive. The pollen sprite entity is not implemented yet.
+- Pollen line, second batch: heavy-core model copied into our own `models/block/pollen.json` (no vanilla `parent`), finalized pale-yellow texture laid out for its 16×16 UV sheet; empty-hand left-click removes the pollen directly and releases nest occupants from any of the six directions, skipping sides with a collision shape; `undergrass:pollen_dust` drifting dust particle around pollen blocks and on removal, with providers on both loaders.
 - GitHub Actions lightweight build on push, PR and manual dispatch.
 
 ### Fixed

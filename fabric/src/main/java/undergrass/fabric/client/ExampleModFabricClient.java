@@ -11,5 +11,7 @@ public final class ExampleModFabricClient implements ClientModInitializer {
         // This entrypoint is suitable for setting up client-specific logic, such as rendering.
         ParticleFactoryRegistry.getInstance().register(
                 UGRegistries.SHRINK_SPORE.get(), ShrinkSporeParticle.Provider::new);
+        ParticleFactoryRegistry.getInstance().register(
+                UGRegistries.POLLEN_DUST.get(), PollenDustParticle.Provider::new);
     }
 }

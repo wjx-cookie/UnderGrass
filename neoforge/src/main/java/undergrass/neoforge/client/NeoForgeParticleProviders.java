@@ -16,5 +16,6 @@ public final class NeoForgeParticleProviders {
     @SubscribeEvent
     public static void onRegisterParticleProviders(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(UGRegistries.SHRINK_SPORE.get(), ShrinkSporeParticle.Provider::new);
+        event.registerSpriteSet(UGRegistries.POLLEN_DUST.get(), PollenDustParticle.Provider::new);
     }
 }

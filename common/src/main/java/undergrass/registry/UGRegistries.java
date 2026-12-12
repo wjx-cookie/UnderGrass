@@ -75,6 +75,10 @@ public final class UGRegistries {
     public static final RegistrySupplier<SimpleParticleType> SHRINK_SPORE =
             PARTICLE_TYPES.register("shrink_spore", () -> new SimpleParticleType(false) {});
 
+    /** 花粉方块周围与扬起时的花粉尘埃。 */
+    public static final RegistrySupplier<SimpleParticleType> POLLEN_DUST =
+            PARTICLE_TYPES.register("pollen_dust", () -> new SimpleParticleType(false) {});
+
     public static void init() {
         BLOCKS.register();
         ITEMS.register();
