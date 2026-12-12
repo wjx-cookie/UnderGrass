@@ -15,7 +15,10 @@ import net.minecraft.world.level.block.state.properties.BlockSetType;
 import undergrass.ExampleMod;
 import undergrass.block.ShrinkDoorBlock;
 import undergrass.block.ShrinkGrassBlock;
+import undergrass.block.PollenBlock;
+import undergrass.blockentity.PollenBlockEntity;
 import undergrass.blockentity.ShrinkGrassBlockEntity;
+import undergrass.item.PollenBottleItem;
 
 public final class UGRegistries {
     private UGRegistries() {
@@ -53,6 +56,21 @@ public final class UGRegistries {
             BLOCK_ENTITIES.register("shrink_grass", () -> BlockEntityType.Builder
                     .of(ShrinkGrassBlockEntity::new, SHRINK_GRASS.get())
                     .build(null));
+
+    // 花粉方块：不可破坏（strength -1）、可被放置直接替换、有重力（FallingBlock）。
+    public static final RegistrySupplier<PollenBlock> POLLEN = BLOCKS.register("pollen",
+            () -> new PollenBlock(BlockBehaviour.Properties.of()
+                    .strength(-1.0F)
+                    .replaceable()));
+
+    // 巢内占用数据（原版蜂巢 Bees 列表口径），随花粉瓶可逆搬运。
+    public static final RegistrySupplier<BlockEntityType<PollenBlockEntity>> POLLEN_BE =
+            BLOCK_ENTITIES.register("pollen", () -> BlockEntityType.Builder
+                    .of(PollenBlockEntity::new, POLLEN.get())
+                    .build(null));
+
+    public static final RegistrySupplier<PollenBottleItem> POLLEN_BOTTLE = ITEMS.register("pollen_bottle",
+            () -> new PollenBottleItem(new Item.Properties()));
 
     public static final RegistrySupplier<SimpleParticleType> SHRINK_SPORE =
             PARTICLE_TYPES.register("shrink_spore", () -> new SimpleParticleType(false) {});

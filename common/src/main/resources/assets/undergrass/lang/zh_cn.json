@@ -1,5 +1,7 @@
 {
   "undergrass.mod_name": "UnderGrass",
   "block.undergrass.shrink_grass": "高草丛",
-  "block.undergrass.shrink_door": "缩小之门"
+  "block.undergrass.shrink_door": "缩小之门",
+  "block.undergrass.pollen": "花粉",
+  "item.undergrass.pollen_bottle": "花粉瓶"
 }

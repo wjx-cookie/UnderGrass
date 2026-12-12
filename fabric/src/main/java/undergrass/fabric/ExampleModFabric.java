@@ -19,6 +19,9 @@ public final class ExampleModFabric implements ModInitializer {
 
         // 按原版门惯例把门物品放进建筑方块标签；不提供合成配方。
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.BUILDING_BLOCKS)
-                .register(entries -> entries.accept(UGRegistries.SHRINK_DOOR_ITEM.get()));
+                .register(entries -> {
+                    entries.accept(UGRegistries.SHRINK_DOOR_ITEM.get());
+                    entries.accept(UGRegistries.POLLEN_BOTTLE.get());
+                });
     }
 }

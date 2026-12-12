@@ -1,5 +1,7 @@
 {
   "undergrass.mod_name": "UnderGrass",
   "block.undergrass.shrink_grass": "Tall Grass",
-  "block.undergrass.shrink_door": "Shrinking Door"
+  "block.undergrass.shrink_door": "Shrinking Door",
+  "block.undergrass.pollen": "Pollen",
+  "item.undergrass.pollen_bottle": "Pollen Bottle"
 }

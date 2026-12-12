@@ -1,6 +1,7 @@
 package undergrass;
 
 import dev.architectury.event.events.common.InteractionEvent;
+import undergrass.pollen.PollenBottling;
 import undergrass.portal.ShrinkDoorLogic;
 import undergrass.registry.UGRegistries;
 
@@ -11,5 +12,6 @@ public final class UnderGrass {
     public static void init() {
         UGRegistries.init();
         InteractionEvent.RIGHT_CLICK_BLOCK.register(ShrinkDoorLogic::onRightClickBlock);
+        InteractionEvent.RIGHT_CLICK_BLOCK.register(PollenBottling::onRightClickBlock);
     }
 }
