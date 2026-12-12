@@ -10,6 +10,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Project skeleton for Fabric and NeoForge on Minecraft 1.21.1.
+- Shrinking Door chain: bone meal on vanilla tall grass three times grows a custom door; 8/24/64 spore particles, click decay persisted in a block entity (one step per 5 minutes), reverting to vanilla grass at zero.
+- Vanilla-style drops: door item with a `half=lower` loot table (no crafting recipe), custom tall grass loot table following `tall_grass`; creative tab entries on both loaders.
+- Custom spore particle and texture; oak door textures as placeholders.
+- `undergrass:undergrass` dimension with self-authored noise settings `undergrass:micro`: no oceans (only small ponds), pure grass surface over dirt, gentle relief, slightly broken ground, no biomes yet. The door is not the dimension entrance.
+- GitHub Actions lightweight build on push, PR and manual dispatch.
+
+### Fixed
+
+- 1.21.1 compile issues: `SimpleParticleType` constructor access, `BushBlock.codec()`, `DoorBlock` constructor order, and Fabric creative-tab `accept(ItemLike)`.
 
 ## [0.1.0] - 未发布
 
