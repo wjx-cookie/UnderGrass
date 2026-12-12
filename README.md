@@ -3,9 +3,9 @@
 **A microscopic world inside a grass block.** Shrink down into the space between
 the fibres, soil grains and roots of a single grass block.
 
-> Early development, not released. Everything below describes what actually
-> exists in this source tree; see [Status & roadmap](#status--roadmap) for what
-> is deliberately not there yet.
+> Early development, not released. "What works now" describes what actually
+> exists in this source tree; [Status & roadmap](#status--roadmap) records the
+> design that is not implemented yet.
 
 ## Supported platforms
 
@@ -88,14 +88,44 @@ game, so a local `runClient` pass is still needed for the real feel.
 
 ## Status & roadmap
 
-Planned order: add the grass-tree blocks (grass sprout / grass stem / stripped
-grass stem / grass leaves / grass seed, following the vanilla tree conventions),
-hand-drawn textures, a placeholder biome, tree features, then structures. The
-grass-tree idea is "**the tree is grass, the grass is the tree**": the sapling is
-a grass sprout, stems are logs and leaves are leaves.
+**The pollen line comes before everything else.** After it, the order is:
+grass-tree blocks → hand-drawn textures → a placeholder biome → tree features →
+structures. **Everything below is design only — none of it is in the code yet.**
 
-Deliberately **not** in this version: dimension entrance / teleporting, mobs,
-crafting recipes, large grass trees, dimension visual effects, and any biome.
+### Pollen line (highest priority)
+
+- **Flower "tree"**: a second tree-scale feature next to the grass tree. Its stem
+  reuses the grass stem, so there is no separate flower-stem block. **Petals and
+  filaments are deliberately left undefined for now.**
+- **Pollen block**: the nest of the pollen sprite, generated together with the
+  flower tree and sitting on top of the filament. It borrows **only the model**
+  of the heavy core — no hardness, piston behaviour, sounds or rarity inherited —
+  but it does have gravity. It cannot be broken; placing a block onto it replaces
+  it directly.
+- **Pollen bottle**: a glass bottle collects the pollen block into a **pollen
+  bottle**, which can pour the pollen back out, like mining and
+  re-placing a beehive. A reversible move, not a consumable.
+- **Pollen sprite**: roughly on the level of an allay — small, friendly, flying,
+  with its own simple interaction. Its link to the pollen block follows the
+  **bee ↔ beehive** relation exactly: a homing creature that recognises, enters
+  and leaves its nest, with occupancy handled the vanilla `BeehiveBlockEntity`
+  way. Bee behaviours such as gathering nectar, pollination, honey production
+  and anger are explicitly **excluded**. It is active at night and stays in the
+  nest during the day. Bottling the pollen takes along the sprites already
+  inside; ones still outside stay where they are.
+
+### Grass tree
+
+"**The tree is grass, the grass is the tree**": following vanilla tree
+conventions, the sapling is a grass sprout, stems are logs, leaves are leaves,
+with a stripped grass stem and grass seeds growing on seeding grass. Natural
+small grass trees only for now; 2×2 four-sprout growing and large grass trees
+(with lignified stem / grass core) are shelved.
+
+Deliberately **not** in this version: dimension entrance / teleporting, any
+biome, crafting recipes, dimension visual effects, petal and filament shapes,
+and mob code (designs are being revealed one at a time — the pollen sprite is
+the first, and it has no code yet).
 
 ## License
 
@@ -124,5 +154,7 @@ will be licensed separately.
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
 
 **贴图**：粒子为自定义，门为橡木门占位，其余由作者后期手画。
+
+**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——「花」（树，茎复用草茎）、花粉方块（只借沉重核心模型、有重力、不可破坏、放方块直接替换、随花树长在花丝上）、花粉瓶（玻璃瓶装、可再倒出，类似挖/放蜂巢）、花粉精灵（悦灵档位；与花粉方块严格按蜜蜂↔蜂巢的归巢关系，不抄采蜜授粉等；夜出昼归；装瓶时巢内的带走、外面的不走）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
 
 **构建**：`./gradlew build`，GitHub Actions 在 push / PR / 手动触发时做轻量编译（约 1 分钟）。编译绿只代表 Java 能编，数据包、模型贴图与地形错误必须进游戏才能发现。
