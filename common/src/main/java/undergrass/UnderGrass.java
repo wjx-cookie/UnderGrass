@@ -1,0 +1,15 @@
+package undergrass;
+
+import dev.architectury.event.events.common.InteractionEvent;
+import undergrass.portal.ShrinkDoorLogic;
+import undergrass.registry.UGRegistries;
+
+public final class UnderGrass {
+    private UnderGrass() {
+    }
+
+    public static void init() {
+        UGRegistries.init();
+        InteractionEvent.RIGHT_CLICK_BLOCK.register(ShrinkDoorLogic::onRightClickBlock);
+    }
+}

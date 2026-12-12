@@ -1,3 +1,5 @@
 {
-  "undergrass.mod_name": "UnderGrass"
+  "undergrass.mod_name": "UnderGrass",
+  "block.undergrass.shrink_grass": "高草丛",
+  "block.undergrass.shrink_door": "缩小之门"
 }

@@ -1,0 +1,66 @@
+package undergrass.registry;
+
+import dev.architectury.registry.registries.DeferredRegister;
+import dev.architectury.registry.registries.RegistrySupplier;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.properties.BlockSetType;
+import undergrass.ExampleMod;
+import undergrass.block.ShrinkDoorBlock;
+import undergrass.block.ShrinkGrassBlock;
+import undergrass.blockentity.ShrinkGrassBlockEntity;
+
+public final class UGRegistries {
+    private UGRegistries() {
+    }
+
+    public static final DeferredRegister<Block> BLOCKS =
+            DeferredRegister.create(ExampleMod.MOD_ID, Registries.BLOCK);
+    public static final DeferredRegister<Item> ITEMS =
+            DeferredRegister.create(ExampleMod.MOD_ID, Registries.ITEM);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
+            DeferredRegister.create(ExampleMod.MOD_ID, Registries.BLOCK_ENTITY_TYPE);
+    public static final DeferredRegister<ParticleType<?>> PARTICLE_TYPES =
+            DeferredRegister.create(ExampleMod.MOD_ID, Registries.PARTICLE_TYPE);
+
+    // 只在玩家点过的那一株上出现，带方块实体用于持久化计数。
+    public static final RegistrySupplier<ShrinkGrassBlock> SHRINK_GRASS = BLOCKS.register("shrink_grass",
+            () -> new ShrinkGrassBlock(BlockBehaviour.Properties.of()
+                    .noCollission()
+                    .instabreak()
+                    .sound(SoundType.GRASS)
+                    .offsetType(BlockBehaviour.OffsetType.XZ)));
+
+    // 维度入口的门；这一版只做普通门，不含传送逻辑。
+    public static final RegistrySupplier<ShrinkDoorBlock> SHRINK_DOOR = BLOCKS.register("shrink_door",
+            () -> new ShrinkDoorBlock(BlockBehaviour.Properties.of()
+                    .strength(3.0F)
+                    .sound(SoundType.WOOD)
+                    .noOcclusion(), BlockSetType.OAK));
+
+    // 门的物品形态：按原版门惯例，破坏下半格掉落它本身。不提供合成配方。
+    public static final RegistrySupplier<BlockItem> SHRINK_DOOR_ITEM = ITEMS.register("shrink_door",
+            () -> new BlockItem(SHRINK_DOOR.get(), new Item.Properties()));
+
+    public static final RegistrySupplier<BlockEntityType<ShrinkGrassBlockEntity>> SHRINK_GRASS_BE =
+            BLOCK_ENTITIES.register("shrink_grass", () -> BlockEntityType.Builder
+                    .of(ShrinkGrassBlockEntity::new, SHRINK_GRASS.get())
+                    .build(null));
+
+    public static final RegistrySupplier<SimpleParticleType> SHRINK_SPORE =
+            PARTICLE_TYPES.register("shrink_spore", () -> new SimpleParticleType(false));
+
+    public static void init() {
+        BLOCKS.register();
+        ITEMS.register();
+        BLOCK_ENTITIES.register();
+        PARTICLE_TYPES.register();
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/door_top_left",
+  "textures": {
+    "bottom": "undergrass:block/shrink_door_bottom",
+    "top": "undergrass:block/shrink_door_top"
+  }
+}
