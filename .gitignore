@@ -1,0 +1,65 @@
+# UnderGrass 排除规则
+# 目标：放完模型/动画后可以直接 git add .，不会误传构建产物和凭据。
+# 合并说明：模板自带 .gitignore 时以模板为基底，把这里缺的项追加进去。
+
+# --- Gradle 构建产物 ---
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+!gradlew
+!gradlew.bat
+
+# --- IDE ---
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+
+# --- MC 开发运行目录（runClient 生成的临时世界/配置）---
+run/
+runs/
+run-client/
+run-server/
+saves/
+crash-reports/
+logs/
+*.log
+
+# --- 操作系统 / 编辑器临时文件 ---
+.DS_Store
+Thumbs.db
+desktop.ini
+*~
+*.bak
+*.tmp
+*.swp
+*.swo
+*.hprof
+*.stackdump
+
+# --- 凭据：绝不能进仓库 ---
+.undergrass_deploy/
+.env
+.env.*
+secrets/
+*.pem
+*.key
+github_pat_*
+*_token.txt
+*_token.json
+
+# --- 中转压缩包 ---
+# 模板 zip 走 GitHub 网页端上传，不进 git；本地若要提交压缩包需 git add -f
+*.zip
+*.tar.gz
+*.7z
+*.rar
+
+# 注意：src 下所有资源（assets/、data/、lang/、模型、贴图、动画）
+# 都不在排除列表里，git add . 会正常带上它们。

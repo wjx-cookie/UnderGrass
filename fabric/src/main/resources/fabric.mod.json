@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "undergrass",
+  "version": "${version}",
+  "name": "UnderGrass",
+  "description": "A Minecraft mod that adds a new dimension beneath the grass.",
+  "authors": [
+    "wjx-cookie"
+  ],
+  "contact": {
+    "homepage": "https://github.com/wjx-cookie/UnderGrass",
+    "sources": "https://github.com/wjx-cookie/UnderGrass",
+    "issues": "https://github.com/wjx-cookie/UnderGrass/issues"
+  },
+  "license": "GPL-3.0-or-later",
+  "icon": "assets/undergrass/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "undergrass.fabric.ExampleModFabric"
+    ],
+    "client": [
+      "undergrass.fabric.client.ExampleModFabricClient"
+    ]
+  },
+  "mixins": [
+    "undergrass.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "architectury": ">=13.0.11",
+    "fabric-api": "*"
+  }
+}
