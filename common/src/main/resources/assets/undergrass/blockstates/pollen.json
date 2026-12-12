@@ -1,7 +1,8 @@
 {
   "variants": {
-    "": {
-      "model": "undergrass:block/pollen"
-    }
+    "facing=north": { "model": "undergrass:block/pollen" },
+    "facing=east":  { "model": "undergrass:block/pollen" },
+    "facing=south": { "model": "undergrass:block/pollen" },
+    "facing=west":  { "model": "undergrass:block/pollen" }
   }
 }

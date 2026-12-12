@@ -42,7 +42,9 @@ public final class PollenBottleItem extends Item {
             }
         }
 
-        level.setBlock(target, UGRegistries.POLLEN.get().defaultBlockState(), 3);
+        level.setBlock(target, UGRegistries.POLLEN.get().defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING,
+                        context.getHorizontalDirection().getOpposite()), 3);
         CustomData data = context.getItemInHand().get(DataComponents.BLOCK_ENTITY_DATA);
         if (data != null && level.getBlockEntity(target) instanceof PollenBlockEntity pollen) {
             pollen.loadFrom(data.copyTag());
