@@ -61,10 +61,12 @@ the entrance to the dimension. The entrance is still undecided.
 - A glass bottle right-clicks the pollen block to collect it into a
   `undergrass:pollen_bottle`, which can pour the pollen back out, like mining and
   re-placing a beehive. Pouring returns a glass bottle.
-- Nest occupancy is kept the vanilla `BeehiveBlockEntity` way and travels with
-  the bottle's `BLOCK_ENTITY_DATA`, so occupants already inside are taken along
-  while ones outside are left alone. The pollen sprite entity itself is **not
-  implemented yet**.
+- Nest occupancy strictly follows the vanilla `BeehiveBlockEntity` `Bees` list
+  (`entity_data` / `ticks_in_hive` / `min_ticks_in_hive`) and travels with the
+  bottle's `BLOCK_ENTITY_DATA`, so occupants already inside are taken along
+  while ones outside are left alone. The block also carries a horizontal
+  `facing` like a beehive, for releasing occupants from the front later. The
+  pollen sprite entity itself is **not implemented yet**.
 - The pollen bottle is listed in the Building Blocks creative tab; the pollen
   block has no item form.
 
