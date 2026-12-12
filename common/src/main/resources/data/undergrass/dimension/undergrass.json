@@ -1,0 +1,11 @@
+{
+  "type": "undergrass:undergrass",
+  "generator": {
+    "type": "minecraft:noise",
+    "settings": "undergrass:micro",
+    "biome_source": {
+      "type": "minecraft:fixed",
+      "biome": "minecraft:the_void"
+    }
+  }
+}
