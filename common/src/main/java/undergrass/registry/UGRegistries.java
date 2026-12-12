@@ -55,7 +55,7 @@ public final class UGRegistries {
                     .build(null));
 
     public static final RegistrySupplier<SimpleParticleType> SHRINK_SPORE =
-            PARTICLE_TYPES.register("shrink_spore", () -> new SimpleParticleType(false));
+            PARTICLE_TYPES.register("shrink_spore", () -> new SimpleParticleType(false) {});
 
     public static void init() {
         BLOCKS.register();

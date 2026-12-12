@@ -1,5 +1,6 @@
 package undergrass.block;
 
+import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -28,6 +29,12 @@ import undergrass.registry.UGRegistries;
  */
 public final class ShrinkGrassBlock extends BushBlock implements EntityBlock {
     public static final EnumProperty<DoubleBlockHalf> HALF = BlockStateProperties.DOUBLE_BLOCK_HALF;
+    public static final MapCodec<ShrinkGrassBlock> CODEC = simpleCodec(ShrinkGrassBlock::new);
+
+    @Override
+    public MapCodec<ShrinkGrassBlock> codec() {
+        return CODEC;
+    }
 
     public ShrinkGrassBlock(Properties properties) {
         super(properties);

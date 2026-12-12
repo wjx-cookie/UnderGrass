@@ -10,6 +10,6 @@ import net.minecraft.world.level.block.state.properties.BlockSetType;
  */
 public final class ShrinkDoorBlock extends DoorBlock {
     public ShrinkDoorBlock(BlockBehaviour.Properties properties, BlockSetType type) {
-        super(properties, type);
+        super(type, properties);
     }
 }
