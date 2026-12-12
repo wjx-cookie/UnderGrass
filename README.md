@@ -50,6 +50,24 @@ the entrance to the dimension. The entrance is still undecided.
   two `short_grass`, otherwise a chance of wheat seeds).
 - Upper/lower half break linkage comes from `DoorBlock` itself, no custom code.
 
+### The pollen block & bottle
+
+- `undergrass:pollen` is a nest block. It borrows **only the model** of the heavy
+  core (8×8 single-face texture, `cube_all`) and has gravity on its own. It
+  cannot be broken, and placing a block onto it replaces it directly.
+- Hand-drawn-by-the-author pollen texture is **not** used here — the finalized
+  8×8 pale-yellow texture with three shades and random noise pixels is bundled
+  under `textures/block/pollen.png`.
+- A glass bottle right-clicks the pollen block to collect it into a
+  `undergrass:pollen_bottle`, which can pour the pollen back out, like mining and
+  re-placing a beehive. Pouring returns a glass bottle.
+- Nest occupancy is kept the vanilla `BeehiveBlockEntity` way and travels with
+  the bottle's `BLOCK_ENTITY_DATA`, so occupants already inside are taken along
+  while ones outside are left alone. The pollen sprite entity itself is **not
+  implemented yet**.
+- The pollen bottle is listed in the Building Blocks creative tab; the pollen
+  block has no item form.
+
 ### The dimension `undergrass:undergrass`
 
 - `dimension_type` matches the overworld (skylight, day/night, `min_y -64`,
@@ -90,7 +108,8 @@ game, so a local `runClient` pass is still needed for the real feel.
 
 **The pollen line comes before everything else.** After it, the order is:
 grass-tree blocks → hand-drawn textures → a placeholder biome → tree features →
-structures. **Everything below is design only — none of it is in the code yet.**
+structures. The **pollen block and pollen bottle are already implemented** (see
+"What works now"); everything else below is design only, not in the code yet.
 
 ### Pollen line (highest priority)
 
@@ -150,6 +169,8 @@ will be licensed separately.
 采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
 
 **当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；门按原版门惯例只有下半格掉落自身，无合成配方。**门不传送，也不是维度入口**，入口方式待定。
+
+**花粉线第一批**：花粉方块（8×8 鹅黄三色噪点贴图已定稿；只借沉重核心模型、有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
 
