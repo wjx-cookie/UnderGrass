@@ -7,6 +7,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  checks: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -29,3 +33,29 @@ jobs:
           grep -E 'error:|FAILURE:|What went wrong|Could not|Caused by:|Execution failed|Cannot|unresolved|not found' build.log \
             | head -50 \
             | while IFS= read -r line; do echo "::error::${line:0:700}"; done || true
+      - name: Publish error log
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          text = open('build.log', errors='replace').read()[-60000:]
+          payload = {
+            "name": "gradle-error-detail",
+            "head_sha": os.environ["GH_SHA"],
+            "status": "completed",
+            "conclusion": "failure",
+            "output": {"title": "Gradle 错误详情", "summary": "完整构建日志尾部见 text", "text": text},
+          }
+          req = urllib.request.Request(
+            "https://api.github.com/repos/" + os.environ["GH_REPO"] + "/check-runs",
+            data=json.dumps(payload).encode(),
+            headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                     "Accept": "application/vnd.github+json",
+                     "Content-Type": "application/json"},
+            method="POST")
+          print(urllib.request.urlopen(req).status)
+          PY
