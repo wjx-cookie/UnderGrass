@@ -91,6 +91,43 @@ the entrance to the dimension. The entrance is still undecided.
 - The pollen bottle is listed in the Building Blocks creative tab; the pollen
   block has no item form.
 
+### Static true lighting (virtual light table)
+
+A **static, zero-dependency true lighting** layer for 1.21.1 on both loaders.
+It does not touch nibbles, does not write light packets and does not ship a
+dynamic-light library — the vanilla block light engine does all the work.
+
+- **Table by cell, not by entity.** `levelKey → packed cell → level 0~15`,
+  kept in memory only. Ten sprites on one cell are a single record taking
+  `max` (light does not stack anyway). Neighbouring cells are aggregated with
+  hysteresis: merge at radius 2 with 4 occupants, split only past radius 4, and
+  only a change of the representative cell counts as an update.
+- **One injection point.** `BlockLightEngine#getEmission(long, BlockState)`
+  returns `max(vanilla, table)`; propagation, `DataLayer` writes and
+  `light_update` packets are left entirely to vanilla. A second mixin marks
+  cells dirty when a chunk's light sources are propagated.
+- **One front door.** Source ticks reconcile on the server thread, a 4-tick
+  batch window commits the diff, and each dirty cell goes through
+  `level.getLightEngine().checkBlock(pos)` — never through the underlying
+  engine directly (that corrupts its unsynchronised node set).
+- **Lifecycle**: disappearing sources (removal, dimension change, chunk
+  unload, logout) are reconciled away; chunk load replays the table; restarts
+  rebuild from ticks with zero save residue.
+- **Bonus: a moving light source for every player.** Each player carries a
+  level-12 true light that moves with them; standing still costs nothing. It is
+  also the first real consumer of this pipeline — check F3's **B** value to
+  verify — and the future pollen sprite will use the same API.
+
+Level identity is captured from `LightChunkGetter#getLevel()` in the mixin, so
+no private engine fields are referenced. **Not compatible** with Starlight /
+Phosphor-style engine replacements, other dynamic-light mods, or libraries
+that change nibble width (with `required: true` this is a startup crash, not a
+soft failure). Light-thread/main-thread desync, chunk-edge seams and a
+one-frame stale client mesh can be mitigated but not eliminated.
+
+**CI only proves this compiles**: mixin application, refmap remapping and the
+B-value change need a local `runClient` pass on each loader.
+
 ### The dimension `undergrass:undergrass`
 
 - `dimension_type` matches the overworld (skylight, day/night, `min_y -64`,
@@ -132,8 +169,9 @@ game, so a local `runClient` pass is still needed for the real feel.
 **The pollen line comes before everything else.** After it, the order is:
 grass-tree blocks → hand-drawn textures → a placeholder biome → tree features →
 structures. The **pollen block, pollen bottle, pollen dust and release path are
-already implemented** (see "What works now"); the pollen sprite entity and the
-rest below are design only, not in the code yet.
+already implemented** (see "What works now"), as is the **static true lighting
+pipeline with its player moving light**; the pollen sprite entity and the rest
+below are design only, not in the code yet.
 
 ### Pollen line (highest priority)
 
@@ -195,6 +233,8 @@ will be licensed separately.
 **当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；门按原版门惯例只有下半格掉落自身，无合成配方。**门不传送，也不是维度入口**，入口方式待定。
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
+
+**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠每名玩家一个等级 12 的随身移动光源**，静止零开销，也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
 

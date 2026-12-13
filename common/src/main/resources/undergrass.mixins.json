@@ -6,6 +6,8 @@
   "client": [
   ],
   "mixins": [
+    "BlockLightEngineMixin",
+    "ThreadedLevelLightEngineMixin"
   ],
   "injectors": {
     "defaultRequire": 1

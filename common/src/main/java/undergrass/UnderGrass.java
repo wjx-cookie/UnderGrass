@@ -1,6 +1,7 @@
 package undergrass;
 
 import dev.architectury.event.events.common.InteractionEvent;
+import undergrass.light.bridge.MinecraftLightBridge;
 import undergrass.pollen.PollenBottling;
 import undergrass.pollen.PollenPunch;
 import undergrass.portal.ShrinkDoorLogic;
@@ -12,6 +13,7 @@ public final class UnderGrass {
 
     public static void init() {
         UGRegistries.init();
+        MinecraftLightBridge.init();
         InteractionEvent.RIGHT_CLICK_BLOCK.register(ShrinkDoorLogic::onRightClickBlock);
         InteractionEvent.RIGHT_CLICK_BLOCK.register(PollenBottling::onRightClickBlock);
         InteractionEvent.LEFT_CLICK_BLOCK.register(PollenPunch::onLeftClickBlock);
