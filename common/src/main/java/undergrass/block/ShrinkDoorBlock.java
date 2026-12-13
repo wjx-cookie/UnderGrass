@@ -42,6 +42,7 @@ public final class ShrinkDoorBlock extends DoorBlock {
             case WEST -> BACK_WEST;
             case NORTH -> BACK_NORTH;
             case SOUTH -> BACK_SOUTH;
+            default -> BACK_SOUTH; // 门只有水平朝向，UP/DOWN 不可达
         };
     }
 
