@@ -23,6 +23,9 @@ public final class PortalClientState {
     private static final Map<String, byte[]> HISTORY = new ConcurrentHashMap<>();
     private static final Map<String, byte[]> LIVE = new ConcurrentHashMap<>();
     private static final Map<String, Long> TIMES = new ConcurrentHashMap<>();
+    /** 每帧拍摄时的 yaw/pitch，供渲染层做「当前相机 − 拍摄位姿」的 UV 校正。 */
+    private static final Map<String, float[]> HISTORY_POSE = new ConcurrentHashMap<>();
+    private static final Map<String, float[]> LIVE_POSE = new ConcurrentHashMap<>();
     private static final AtomicLong VERSION = new AtomicLong();
     private static volatile List<Endpoint> endpoints = List.of();
     private static volatile boolean immersive;
@@ -41,6 +44,8 @@ public final class PortalClientState {
         HISTORY.clear();
         LIVE.clear();
         TIMES.clear();
+        HISTORY_POSE.clear();
+        LIVE_POSE.clear();
         List<Endpoint> list = new ArrayList<>();
         for (PortalSyncPayload.PairData pair : payload.pairs()) {
             String a = pair.aKey();
@@ -50,16 +55,20 @@ public final class PortalClientState {
             if (pair.aSnapshot().length > 0) {
                 HISTORY.put(a, pair.aSnapshot());
                 TIMES.put(a, pair.aTime());
+                HISTORY_POSE.put(a, new float[]{pair.aYaw(), pair.aPitch()});
             }
             if (pair.bSnapshot().length > 0) {
                 HISTORY.put(b, pair.bSnapshot());
                 TIMES.put(b, pair.bTime());
+                HISTORY_POSE.put(b, new float[]{pair.bYaw(), pair.bPitch()});
             }
             if (pair.aLive().length > 0) {
                 LIVE.put(a, pair.aLive());
+                LIVE_POSE.put(a, new float[]{pair.aLiveYaw(), pair.aLivePitch()});
             }
             if (pair.bLive().length > 0) {
                 LIVE.put(b, pair.bLive());
+                LIVE_POSE.put(b, new float[]{pair.bLiveYaw(), pair.bLivePitch()});
             }
         }
         endpoints = List.copyOf(list);
@@ -74,6 +83,15 @@ public final class PortalClientState {
     /** 第一层实时窗口用；没有帧时返回 null。 */
     public static byte[] liveFor(String endKey) {
         return LIVE.get(endKey);
+    }
+
+    /** 拍摄位姿 {yaw, pitch}；没有帧时返回 null。 */
+    public static float[] historyPose(String endKey) {
+        return HISTORY_POSE.get(endKey);
+    }
+
+    public static float[] livePose(String endKey) {
+        return LIVE_POSE.get(endKey);
     }
 
     public static long snapshotTime(String endKey) {

@@ -39,6 +39,7 @@ public final class PortalRenderer {
     private static float lastYaw;
     private static float lastPitch;
     private static long lastVersion = -1L;
+    private static long lastComputeMillis;
 
     private PortalRenderer() {
     }
@@ -58,9 +59,14 @@ public final class PortalRenderer {
         int cy = (int) Math.floor(pos.y);
         int cz = (int) Math.floor(pos.z);
         long version = PortalClientState.version();
-        boolean dirty = PortalViewState.cameraDirty(cx, cy, cz, camera.yaw(), camera.pitch(),
-                lastX, lastY, lastZ, lastYaw, lastPitch) || lastVersion != version;
-        if (dirty) {
+        boolean versionChanged = lastVersion != version;
+        boolean cameraChanged = PortalViewState.cameraDirty(cx, cy, cz, camera.yaw(), camera.pitch(),
+                lastX, lastY, lastZ, lastYaw, lastPitch);
+        long now = System.currentTimeMillis();
+        // 版本变化立刻重算；相机变化先吃滞留缓存，过了窗口再重算。
+        // 绘制时 frustum.isVisible 仍在，所以短暂复用旧集合不会画出身后的门。
+        if (versionChanged || (cameraChanged
+                && now - lastComputeMillis >= PortalViewState.VIEW_HOLD_MILLIS)) {
             PortalConfig config = PortalConfig.get();
             cachedViews = PortalViewState.compute(dim, pos.x, pos.y, pos.z,
                     camera.yaw(), camera.pitch(), config.loadRadius, config.halo,
@@ -71,6 +77,7 @@ public final class PortalRenderer {
             lastYaw = camera.yaw();
             lastPitch = camera.pitch();
             lastVersion = version;
+            lastComputeMillis = now;
         }
         if (cachedViews.isEmpty()) {
             return;
@@ -94,8 +101,9 @@ public final class PortalRenderer {
             if (live == null) {
                 continue; // 没有实时帧：保留木板墙，不画窗口
             }
-            drawPlane(buffers.getBuffer(RenderType.textSeeThrough(live)), matrix, lower,
-                    view.facing(), pos, camera.pitch(), 1.0F, 1.0F, 1.0F, 0.0F, 0.0F, 1.0F);
+            float[] shift = drawPlane(buffers.getBuffer(RenderType.textSeeThrough(live)),
+                    matrix, lower, view.facing(), pos, camera.pitch(),
+                    1.0F, 1.0F, 1.0F, 0.0F, 0.0F, 1.0F);
 
             // 门中门：画面里那扇对门贴它自己的「上次拍的图」，不递归、不衰减层数。
             if (PortalClientState.doorInDoorSnapshots()) {
@@ -103,9 +111,18 @@ public final class PortalRenderer {
                         "history:" + view.otherKey(), PortalClientState.historyFor(view.otherKey()),
                         width, height, version);
                 if (history != null) {
+                    // 小门是更深的一层：视差只取主窗口的一部分，再叠加
+                    // 「当前相机 − 拍摄位姿」的差，把历史帧拉回当前视角。
+                    float[] pose = PortalClientState.historyPose(view.otherKey());
+                    float yawDelta = pose == null ? 0.0F
+                            : clamp(wrapDegrees(camera.yaw() - pose[0]) / 180.0F, -0.4F, 0.4F);
+                    float pitchDelta = pose == null ? 0.0F
+                            : clamp((camera.pitch() - pose[1]) / 90.0F, -0.4F, 0.4F);
+                    float innerU = clamp((shift[0] + yawDelta) * 0.35F, -0.3F, 0.3F);
+                    float innerV = clamp((shift[1] + pitchDelta) * 0.35F, -0.3F, 0.3F);
                     float atten = PortalCulling.layerAttenuation(1);
                     drawInner(buffers.getBuffer(RenderType.textSeeThrough(history)), matrix,
-                            lower, view.facing(), atten);
+                            lower, view.facing(), atten, innerU, innerV);
                 }
             }
         }
@@ -117,9 +134,9 @@ public final class PortalRenderer {
     }
 
     /** 主窗口：覆盖整个 1×2 门格，UV 随相机横移 / 俯仰平移产生视差。 */
-    private static void drawPlane(VertexConsumer vc, Matrix4f matrix, BlockPos lower,
-                                  int facing, Vec3 cam, float pitch,
-                                  float r, float g, float b, float u0, float v0, float span) {
+    private static float[] drawPlane(VertexConsumer vc, Matrix4f matrix, BlockPos lower,
+                                     int facing, Vec3 cam, float pitch,
+                                     float r, float g, float b, float u0, float v0, float span) {
         Direction dir = Direction.from3DDataValue(facing);
         double rightX = -dir.getStepZ();
         double rightZ = dir.getStepX();
@@ -134,16 +151,18 @@ public final class PortalRenderer {
                 0.0F, 1.0F, 0.0F, 1.0F,           // 铺满整个 1×2 门格
                 u0 + uShift, u0 + span + uShift, v0 + vShift, v0 + span + vShift,
                 r, g, b, 1.0F);
+        return new float[]{uShift, vShift};
     }
 
-    /** 画面里那扇小门：居中缩到约 0.28×0.56，UV 固定，亮度按第二层衰减。 */
+    /** 画面里那扇小门：居中缩到约 0.28×0.56，UV 带视差与位姿校正，亮度按第二层衰减。 */
     private static void drawInner(VertexConsumer vc, Matrix4f matrix, BlockPos lower,
-                                  int facing, float atten) {
+                                  int facing, float atten, float uShift, float vShift) {
         float lo = 0.36F;
         float hi = 0.64F;
         quad(vc, matrix, lower, facing, EPS * 1.5F,
                 lo, hi, lo, hi,
-                0.0F, 1.0F, 0.0F, 1.0F, atten, atten, atten, 1.0F);
+                uShift, 1.0F + uShift, vShift, 1.0F + vShift,
+                atten, atten, atten, 1.0F);
     }
 
     /**
@@ -212,5 +231,14 @@ public final class PortalRenderer {
 
     private static float clamp(float v, float lo, float hi) {
         return Math.max(lo, Math.min(hi, v));
+    }
+
+    /** 把角度差归一到 (-180, 180]，避免 359°→0° 被当成一次大转头。 */
+    private static float wrapDegrees(float deg) {
+        float d = (deg + 180.0F) % 360.0F;
+        if (d < 0.0F) {
+            d += 360.0F;
+        }
+        return d - 180.0F;
     }
 }

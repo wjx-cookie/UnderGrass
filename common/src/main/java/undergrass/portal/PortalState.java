@@ -67,10 +67,10 @@ public final class PortalState {
         return pair;
     }
 
-    public void putSnapshot(PortalEnd end, byte[] bytes, long time) {
+    public void putSnapshot(PortalEnd end, PortalFrame frame, long time) {
         PortalPair pair = byEnd.get(end.key());
         if (pair != null) {
-            pair.putSnapshot(end, bytes, time);
+            pair.putSnapshot(end, frame, time);
             dirty = true;
         }
     }

@@ -20,7 +20,9 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import undergrass.config.PortalConfig;
 import undergrass.portal.PortalCulling;
 import undergrass.portal.PortalEnd;
+import undergrass.portal.PortalFrame;
 import undergrass.portal.PortalPair;
+import undergrass.portal.PortalRetention;
 import undergrass.portal.PortalState;
 import undergrass.portal.client.PortalClientState;
 import undergrass.portal.net.PortalSyncPayload;
@@ -50,7 +52,9 @@ public final class PortalLogic {
     private static final Map<String, Set<Long>> FUNNELS = new HashMap<>();
     private static final Map<UUID, String> LAST_CELL = new HashMap<>();
     /** 实时层帧：只在内存里、随同步包发，不写存档；与历史帧分开。 */
-    private static final Map<String, byte[]> LIVE_FRAMES = new HashMap<>();
+    private static final Map<String, PortalFrame> LIVE_FRAMES = new HashMap<>();
+    /** 漏斗滞留：命中只续期，过期才退出，杜绝票反复增删。 */
+    private static final PortalRetention RETENTION = new PortalRetention();
     private static volatile BreakRecord lastPlayerBreak;
     private static int tickCounter;
     private static boolean loaded;
@@ -88,7 +92,7 @@ public final class PortalLogic {
         placeDoor(target, spot, facing);
         PortalEnd other = new PortalEnd(target.dimension().toString(), spot.asLong(), end.facing());
         if (STATE.bind(end, other)) {
-            captureBoth(level, target, end, other);
+            captureBoth(level, target, end, other, player);
             syncAll(level.getServer());
             PortalSave.save(level.getServer(), STATE);
         }
@@ -167,10 +171,13 @@ public final class PortalLogic {
     }
 
     /** 每扇门贴的是「从它看过去、对面那侧」的画面，所以交叉拍。 */
-    private static void captureBoth(ServerLevel a, ServerLevel b, PortalEnd endA, PortalEnd endB) {
+    private static void captureBoth(ServerLevel a, ServerLevel b, PortalEnd endA, PortalEnd endB,
+                                    ServerPlayer player) {
         long now = System.currentTimeMillis();
-        STATE.putSnapshot(endA, PortalSnapshot.capture(b, endB), now);
-        STATE.putSnapshot(endB, PortalSnapshot.capture(a, endA), now);
+        PortalSnapshot.Viewer viewerA = PortalSnapshot.Viewer.of(player, endA);
+        PortalSnapshot.Viewer viewerB = PortalSnapshot.Viewer.of(player, endB);
+        STATE.putSnapshot(endA, PortalSnapshot.capture(b, endB, viewerA), now);
+        STATE.putSnapshot(endB, PortalSnapshot.capture(a, endA, viewerB), now);
     }
 
     private static void onServerTick(MinecraftServer server) {
@@ -228,6 +235,8 @@ public final class PortalLogic {
             dropDoorItem(server, brokenLevel, broken);
             PortalTickets.dropLevel(broken.dim());
             PortalTickets.dropLevel(survivor.dim());
+            RETENTION.drop(broken.dim());
+            RETENTION.drop(survivor.dim());
         }
     }
 
@@ -307,18 +316,20 @@ public final class PortalLogic {
                             Set.of(), yaw, 0.0F);
                     // 穿过 A 门后看到的是 B 侧画面，这张图绑在 A 门上，
                     // 于是门中门贴的永远是「上次离开 / 穿越它时」的那一帧。
-                    captureDeparture(target, here, there);
+                    captureDeparture(target, here, there, player);
                     break;
                 }
             }
         }
     }
 
-    private static void captureDeparture(ServerLevel farSide, PortalEnd here, PortalEnd there) {
+    private static void captureDeparture(ServerLevel farSide, PortalEnd here, PortalEnd there,
+                                         ServerPlayer player) {
         if (!PortalConfig.get().doorInDoorSnapshots) {
             return;
         }
-        STATE.putSnapshot(here, PortalSnapshot.capture(farSide, there),
+        PortalSnapshot.Viewer viewer = PortalSnapshot.Viewer.of(player, here);
+        STATE.putSnapshot(here, PortalSnapshot.capture(farSide, there, viewer),
                 System.currentTimeMillis());
     }
 
@@ -354,11 +365,25 @@ public final class PortalLogic {
                 wanted.computeIfAbsent(dim, k -> new HashSet<>()).addAll(chunks);
             }
         }
+        // 滞留窗口：wanted 命中的项只续期，不产生增删；只有长时间没再被需要
+        // 的区块才退出。于是转头、小幅走动都不动票，命中缓存几乎零开销。
+        long now = System.currentTimeMillis();
+        long hold = config.funnelHoldTicks * 50L;
+        Map<String, Set<Long>> effective = new HashMap<>();
+        for (Map.Entry<String, Set<Long>> entry : wanted.entrySet()) {
+            effective.put(entry.getKey(),
+                    RETENTION.retain(entry.getKey(), entry.getValue(), now, hold));
+        }
+        for (String dim : RETENTION.keySet()) {
+            if (!effective.containsKey(dim)) {
+                effective.put(dim, RETENTION.retain(dim, Set.of(), now, hold));
+            }
+        }
         FUNNELS.clear();
-        FUNNELS.putAll(wanted);
+        FUNNELS.putAll(effective);
         for (ServerLevel level : server.getAllLevels()) {
             String key = level.dimension().toString();
-            PortalTickets.sync(level, key, wanted.getOrDefault(key, Set.of()));
+            PortalTickets.sync(level, key, effective.getOrDefault(key, Set.of()), config.halfTick);
         }
     }
 
@@ -369,40 +394,47 @@ public final class PortalLogic {
     private static void refreshSnapshots(MinecraftServer server, PortalConfig config) {
         for (PortalPair pair : STATE.pairs()) {
             for (PortalEnd end : new PortalEnd[]{pair.a(), pair.b()}) {
-                if (pair.snapshot(end).length == 0) {
-                    PortalEnd far = pair.other(end);
-                    ServerLevel level = levelOf(server, far.dim());
-                    if (level != null) {
-                        STATE.putSnapshot(end, PortalSnapshot.capture(level, far),
-                                System.currentTimeMillis());
-                    }
-                }
-                if (!config.immersive || !nearPlayer(server, end)) {
-                    continue;
-                }
+                PortalSnapshot.Viewer viewer = viewerFor(server, end);
                 PortalEnd far = pair.other(end);
                 ServerLevel level = levelOf(server, far.dim());
-                if (level != null) {
-                    LIVE_FRAMES.put(end.key(), PortalSnapshot.capture(level, far));
-                    liveDirty = true;
+                if (level == null) {
+                    continue;
+                }
+                if (pair.snapshot(end).length == 0) {
+                    STATE.putSnapshot(end, PortalSnapshot.capture(level, far, viewer),
+                            System.currentTimeMillis());
+                }
+                // 实时层只对附近有玩家的门采样；没人看就让它留着旧帧，零重算。
+                if (config.immersive && viewer != PortalSnapshot.Viewer.ZERO) {
+                    PortalFrame frame = PortalSnapshot.capture(level, far, viewer);
+                    PortalFrame before = LIVE_FRAMES.put(end.key(), frame);
+                    if (before == null || !java.util.Arrays.equals(before.rgba(), frame.rgba())
+                            || before.yaw() != frame.yaw() || before.pitch() != frame.pitch()) {
+                        liveDirty = true; // 内容没变就不发包、不重传纹理
+                    }
                 }
             }
         }
     }
 
-    private static boolean nearPlayer(MinecraftServer server, PortalEnd end) {
+    /** 该门同维度最近且有观看意义的玩家位姿；没有就返回 ZERO（不刷实时帧）。 */
+    private static PortalSnapshot.Viewer viewerFor(MinecraftServer server, PortalEnd end) {
         BlockPos at = BlockPos.of(end.packed());
+        ServerPlayer best = null;
+        double bestDist = 64.0D * 64.0D;
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (!player.level().dimension().toString().equals(end.dim())) {
                 continue;
             }
             double dx = player.getX() - (at.getX() + 0.5D);
             double dz = player.getZ() - (at.getZ() + 0.5D);
-            if (dx * dx + dz * dz <= 64.0D * 64.0D) {
-                return true;
+            double d2 = dx * dx + dz * dz;
+            if (d2 < bestDist) {
+                bestDist = d2;
+                best = player;
             }
         }
-        return false;
+        return best == null ? PortalSnapshot.Viewer.ZERO : PortalSnapshot.Viewer.of(best, end);
     }
 
     /** 供跨门交互按绑定端点的维度 id 取 ServerLevel。 */
@@ -419,11 +451,15 @@ public final class PortalLogic {
         PortalConfig config = PortalConfig.get();
         List<PortalSyncPayload.PairData> pairs = new ArrayList<>();
         for (PortalPair pair : STATE.pairs()) {
+            PortalFrame liveA = LIVE_FRAMES.getOrDefault(pair.a().key(), PortalFrame.EMPTY);
+            PortalFrame liveB = LIVE_FRAMES.getOrDefault(pair.b().key(), PortalFrame.EMPTY);
             pairs.add(new PortalSyncPayload.PairData(
                     pair.a().key(), pair.snapshot(pair.a()), pair.snapshotTime(pair.a()),
-                    LIVE_FRAMES.getOrDefault(pair.a().key(), new byte[0]),
+                    pair.snapshotYaw(pair.a()), pair.snapshotPitch(pair.a()),
+                    liveA.rgba(), liveA.yaw(), liveA.pitch(),
                     pair.b().key(), pair.snapshot(pair.b()), pair.snapshotTime(pair.b()),
-                    LIVE_FRAMES.getOrDefault(pair.b().key(), new byte[0])));
+                    pair.snapshotYaw(pair.b()), pair.snapshotPitch(pair.b()),
+                    liveB.rgba(), liveB.yaw(), liveB.pitch()));
         }
         return new PortalSyncPayload(config.immersive, config.doorInDoorSnapshots,
                 config.snapshotWidth, config.snapshotHeight, pairs);

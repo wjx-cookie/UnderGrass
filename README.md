@@ -61,10 +61,13 @@ the world save. Breaking either door removes the other and drops the door item
 chunk unload) it scatters around the broken side. Opening a door never teleports
 by itself — stepping into the open door cell does, so the player keeps the choice
 of whether to go. Through the door you can see the other side **and interact with
-it**: aiming at the small door shown inside the window and right-clicking opens
-(or closes) the bound door in the other dimension — a server-side ray/plane test
-forwards the interaction, no client pipeline changes. See the immersive-view
-section below.
+it**: a server-side ray/plane test maps the cursor to a local UV in the window.
+Aiming at the small door inside opens / closes the bound door in the other
+dimension; aiming anywhere else traces a ray into the far side and forwards the
+right-click to the first **state-switching** block (trapdoor, fence gate, lever,
+button, note block, another door) through vanilla `useWithoutItem`. Containers
+and entity interactions are deliberately out of scope — they would need a
+remote-level player proxy or a second client world. No client pipeline changes.
 
 ### Immersive view
 
@@ -90,18 +93,35 @@ compiles Java.
   shader; a true `gl_FragCoord` screen-space sample is a possible later upgrade.
 - **Portal inside a portal**: a smaller inner quad in the middle of the window
   samples the **other door's stored history frame**, attenuated for layer 1.
-  No recursion, no stencil, no layer cap. No history frame yet → the plank wall
-  stays (no inner quad drawn).
+  Each frame now carries the yaw/pitch it was captured at and is sampled with
+  depth-dependent parallax, so the inner quad gets its own UV shift plus a
+  "current camera − capture pose" correction — the viewpoint inside the small
+  door is viewpoint-consistent, not a fixed pasted still. No recursion, no
+  stencil, no layer cap. No history frame yet → the plank wall stays.
+  **Honest limit**: this is a synthetic low-res frame of a frozen far side, not
+  a real second-world render, so it is an approximation of the true viewpoint.
 - The live layer is refreshed at a low rate only for doors with a player nearby,
   kept in memory and sent in the same payload (never written to the save); the
   history frame is what gets persisted and overwritten on each crossing.
 
 - `config/undergrass-portal.properties`: `immersive`, `view_culling`,
   `door_in_door_snapshots`, `load_radius`, `halo`, `snapshot_refresh_ticks`,
-  `snapshot_width`, `snapshot_height`. The master switch only downgrades the
+  `snapshot_width`, `snapshot_height`, `funnel_hold_ticks` (default 200),
+  `half_tick` (default false). The master switch only downgrades the
   **visuals** (back to the plank wall + vanilla dimension change); bindings,
   break linkage, teleport and the dimension entrance always work. No config
   library is used.
+- **Retention window**: the funnel set is not rebuilt from scratch — a hit just
+  refreshes its expiry, and only chunks that have not been needed for
+  `funnel_hold_ticks` leave the set. The client view set has a matching
+  `VIEW_HOLD_MILLIS` hold and the frame upload is content-hashed, so turning
+  your head or shuffling near the door is a cache hit with near-zero cost;
+  `Frustum.isVisible` still filters at draw time so a briefly stale set cannot
+  draw a door behind you.
+- **Half-tick fallback** (`half_tick=true`): the far-side ticket radius goes from
+  0 (full chunk, level 33) to 1 (block-ticking, level 32), so block entities and
+  scheduled block ticks run there while entities still do not tick. Changing the
+  option drains the whole ticket batch with the old radius before re-adding.
 - **Only load, never tick**: the other side gets a radius-0 region ticket per
   required chunk (full-chunk level 33), so it is loaded and lit but its entities
   and block entities do not tick — mobs freeze, grass does not grow, the sky does
@@ -325,9 +345,9 @@ will be licensed separately.
 
 采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
 
-**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。门内看见另一边与**透过门交互都已做**：准星对准画面里那扇小门右键，服务端用「眼位 + 视线向量 × 背板平面」求交算出命中区域，把交互转发到另一维度的绑定门、开／关它（走原版 `DoorBlock.setOpen`，本侧补一记音效反馈）。纯服务端射线判定，不写自定义包、不碰渲染管线；没命中那扇小门就照常开关本门。
+**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。门内看见另一边与**透过门交互都已做**：服务端用「眼位 + 视线向量 × 背板平面」求交算出准星在画面里的局部 UV。对准画面里那扇小门 → 转发到另一维度的绑定门、开／关它（原版 `DoorBlock.setOpen`，本侧补音效）；对准画面其余区域 → 把 (u,v) 映射成对面一条射线，右键转给第一个**状态可切换**的方块（活板门／栅栏门／拉杆／按钮／音符盒／另一扇门，走原版 `useWithoutItem`），等于能隔着门摆弄对面东西。**容器菜单与实体交互不做**：那需要远端 Level 的玩家代理或第二客户端世界，超出最终档口径；`half_tick` 是给这部分的兜底。纯服务端射线判定，不写自定义包、不碰渲染管线。
 
-**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级），光照齐全但实体与方块实体不 tick；票按漏斗差量增删。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
+**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。每帧画面现在带**拍摄时的 yaw/pitch**，采样也有深度视差，小门里的视角按「当前相机 − 拍摄位姿」再校正一次 UV——**之前是固定 UV 死图，视角不对，这轮改对了近似**。诚实边界：它仍是一张合成的低分辨率冻结帧，不是真的把第二个世界渲一遍，所以是近似正确而非物理精确。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级），光照齐全但实体与方块实体不 tick；票按漏斗**差量增删 + 滞留**：`funnel_hold_ticks`（默认 200）内命中只续期、不增删，只有长时间没再被需要的区块才退出；客户端视图集有对应的 `VIEW_HOLD_MILLIS` 滞留、帧上传按内容哈希，转头／小幅走动都是命中缓存、几乎零开销，绘制时 `Frustum.isVisible` 仍兜底所以短暂复用旧集合不会画出身后的门。**半走时**（`half_tick=true`）：对面票半径从 0（33 级）升到 1（32 级，block-ticking），方块实体与计划刻能跑、实体仍不 tick；切换该选项会先按旧半径整批撤干净再按新半径加。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 

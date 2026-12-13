@@ -4,12 +4,13 @@ package undergrass.portal;
  * 一对两两绑定的门。A↔B 一对一、互相绑定。
  * 每扇门各绑一张「上次拍的图」——上次离开 / 穿越它时对面那层画面的快照，
  * 于是「门中门」的回环被各自的历史快照截断，不再开第二层窗口、不递归。
+ * 快照连同拍摄时的相机位姿一起存，客户端据此校正小门里的视角。
  */
 public final class PortalPair {
     private final PortalEnd a;
     private final PortalEnd b;
-    private byte[] snapshotA = new byte[0];
-    private byte[] snapshotB = new byte[0];
+    private PortalFrame frameA = PortalFrame.EMPTY;
+    private PortalFrame frameB = PortalFrame.EMPTY;
     private long snapshotTimeA;
     private long snapshotTimeB;
 
@@ -38,7 +39,15 @@ public final class PortalPair {
     }
 
     public byte[] snapshot(PortalEnd end) {
-        return a.equals(end) ? snapshotA : snapshotB;
+        return a.equals(end) ? frameA.rgba() : frameB.rgba();
+    }
+
+    public float snapshotYaw(PortalEnd end) {
+        return a.equals(end) ? frameA.yaw() : frameB.yaw();
+    }
+
+    public float snapshotPitch(PortalEnd end) {
+        return a.equals(end) ? frameA.pitch() : frameB.pitch();
     }
 
     public long snapshotTime(PortalEnd end) {
@@ -46,12 +55,12 @@ public final class PortalPair {
     }
 
     /** 每门独立覆盖自己的历史快照；同格碰撞时只在自己的那一端生效。 */
-    public void putSnapshot(PortalEnd end, byte[] bytes, long time) {
+    public void putSnapshot(PortalEnd end, PortalFrame frame, long time) {
         if (a.equals(end)) {
-            snapshotA = bytes;
+            frameA = frame;
             snapshotTimeA = time;
         } else if (b.equals(end)) {
-            snapshotB = bytes;
+            frameB = frame;
             snapshotTimeB = time;
         }
     }

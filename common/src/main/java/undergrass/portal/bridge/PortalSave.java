@@ -27,6 +27,8 @@ public final class PortalSave {
     private static final String PREFIX_PAIR = "pair.";
     private static final String PREFIX_SNAPSHOT = "snap.";
     private static final String PREFIX_TIME = "time.";
+    private static final String PREFIX_POSE = "pose.";
+    private static final String SEP = ",";
 
     private PortalSave() {
     }
@@ -59,20 +61,32 @@ public final class PortalSave {
                 continue;
             }
             PortalPair pair = new PortalPair(endA, endB);
-            put(pair, endA, p.getProperty(PREFIX_SNAPSHOT + a), p.getProperty(PREFIX_TIME + a));
-            put(pair, endB, p.getProperty(PREFIX_SNAPSHOT + b), p.getProperty(PREFIX_TIME + b));
+            put(pair, endA, p.getProperty(PREFIX_SNAPSHOT + a), p.getProperty(PREFIX_TIME + a),
+                    p.getProperty(PREFIX_POSE + a));
+            put(pair, endB, p.getProperty(PREFIX_SNAPSHOT + b), p.getProperty(PREFIX_TIME + b),
+                    p.getProperty(PREFIX_POSE + b));
             out.add(pair);
         }
         return out;
     }
 
-    private static void put(PortalPair pair, PortalEnd end, String snap, String time) {
+    private static void put(PortalPair pair, PortalEnd end, String snap, String time, String pose) {
         if (snap == null || snap.isEmpty()) {
             return;
         }
         try {
             long t = time == null ? 0L : Long.parseLong(time);
-            pair.putSnapshot(end, Base64.getDecoder().decode(snap), t);
+            float yaw = 0.0F;
+            float pitch = 0.0F;
+            if (pose != null) {
+                String[] p = pose.split(SEP, -1);
+                if (p.length == 2) {
+                    yaw = Float.parseFloat(p[0]);
+                    pitch = Float.parseFloat(p[1]);
+                }
+            }
+            pair.putSnapshot(end, new undergrass.portal.PortalFrame(
+                    Base64.getDecoder().decode(snap), yaw, pitch), t);
         } catch (IllegalArgumentException ignored) {
             // 坏快照直接丢弃，回退到木板墙，不影响绑定。
         }
@@ -86,8 +100,10 @@ public final class PortalSave {
             String kb = pair.b().key();
             p.setProperty(PREFIX_PAIR + i + ".a", ka);
             p.setProperty(PREFIX_PAIR + i + ".b", kb);
-            write(p, ka, pair.snapshot(pair.a()), pair.snapshotTime(pair.a()));
-            write(p, kb, pair.snapshot(pair.b()), pair.snapshotTime(pair.b()));
+            write(p, ka, pair.snapshot(pair.a()), pair.snapshotTime(pair.a()),
+                    pair.snapshotYaw(pair.a()), pair.snapshotPitch(pair.a()));
+            write(p, kb, pair.snapshot(pair.b()), pair.snapshotTime(pair.b()),
+                    pair.snapshotYaw(pair.b()), pair.snapshotPitch(pair.b()));
             i++;
         }
         Path path = file(server);
@@ -101,11 +117,13 @@ public final class PortalSave {
         }
     }
 
-    private static void write(Properties p, String key, byte[] bytes, long time) {
+    private static void write(Properties p, String key, byte[] bytes, long time,
+                              float yaw, float pitch) {
         if (bytes.length == 0) {
             return;
         }
         p.setProperty(PREFIX_SNAPSHOT + key, Base64.getEncoder().encodeToString(bytes));
         p.setProperty(PREFIX_TIME + key, Long.toString(time));
+        p.setProperty(PREFIX_POSE + key, yaw + SEP + pitch);
     }
 }

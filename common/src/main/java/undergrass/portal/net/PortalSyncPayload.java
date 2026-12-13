@@ -30,8 +30,10 @@ public record PortalSyncPayload(boolean immersive, boolean doorInDoorSnapshots,
      * aSnapshot/bSnapshot 是「上次离开 / 穿越时拍的图」（门中门用，随存档落盘）；
      * aLive/bLive 是低频刷新的实时层帧（只在内存里，随包发，不落盘）。
      */
-    public record PairData(String aKey, byte[] aSnapshot, long aTime, byte[] aLive,
-                           String bKey, byte[] bSnapshot, long bTime, byte[] bLive) {
+    public record PairData(String aKey, byte[] aSnapshot, long aTime, float aYaw, float aPitch,
+                           byte[] aLive, float aLiveYaw, float aLivePitch,
+                           String bKey, byte[] bSnapshot, long bTime, float bYaw, float bPitch,
+                           byte[] bLive, float bLiveYaw, float bLivePitch) {
     }
 
     @Override
@@ -49,11 +51,19 @@ public record PortalSyncPayload(boolean immersive, boolean doorInDoorSnapshots,
             buf.writeUtf(pair.aKey());
             buf.writeByteArray(pair.aSnapshot());
             buf.writeLong(pair.aTime());
+            buf.writeFloat(pair.aYaw());
+            buf.writeFloat(pair.aPitch());
             buf.writeByteArray(pair.aLive());
+            buf.writeFloat(pair.aLiveYaw());
+            buf.writeFloat(pair.aLivePitch());
             buf.writeUtf(pair.bKey());
             buf.writeByteArray(pair.bSnapshot());
             buf.writeLong(pair.bTime());
+            buf.writeFloat(pair.bYaw());
+            buf.writeFloat(pair.bPitch());
             buf.writeByteArray(pair.bLive());
+            buf.writeFloat(pair.bLiveYaw());
+            buf.writeFloat(pair.bLivePitch());
         }
     }
 
@@ -68,13 +78,21 @@ public record PortalSyncPayload(boolean immersive, boolean doorInDoorSnapshots,
             String aKey = buf.readUtf();
             byte[] aSnapshot = buf.readByteArray();
             long aTime = buf.readLong();
+            float aYaw = buf.readFloat();
+            float aPitch = buf.readFloat();
             byte[] aLive = buf.readByteArray();
+            float aLiveYaw = buf.readFloat();
+            float aLivePitch = buf.readFloat();
             String bKey = buf.readUtf();
             byte[] bSnapshot = buf.readByteArray();
             long bTime = buf.readLong();
+            float bYaw = buf.readFloat();
+            float bPitch = buf.readFloat();
             byte[] bLive = buf.readByteArray();
-            pairs.add(new PairData(aKey, aSnapshot, aTime, aLive,
-                    bKey, bSnapshot, bTime, bLive));
+            float bLiveYaw = buf.readFloat();
+            float bLivePitch = buf.readFloat();
+            pairs.add(new PairData(aKey, aSnapshot, aTime, aYaw, aPitch, aLive, aLiveYaw, aLivePitch,
+                    bKey, bSnapshot, bTime, bYaw, bPitch, bLive, bLiveYaw, bLivePitch));
         }
         return new PortalSyncPayload(immersive, snapshots, width, height, List.copyOf(pairs));
     }

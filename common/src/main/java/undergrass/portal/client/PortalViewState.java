@@ -18,6 +18,8 @@ import java.util.Set;
 public final class PortalViewState {
     /** 超过这个距离的门不画；同时把漏斗张开限制住。 */
     public static final int MAX_DISTANCE = 48;
+    /** 视图集滞留：相机脏了也先复用旧集合，过了这个时间才重算（命中零开销）。 */
+    public static final long VIEW_HOLD_MILLIS = 400L;
 
     private PortalViewState() {
     }
