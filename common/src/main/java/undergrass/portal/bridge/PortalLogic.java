@@ -49,9 +49,12 @@ public final class PortalLogic {
     private static final PortalState STATE = new PortalState();
     private static final Map<String, Set<Long>> FUNNELS = new HashMap<>();
     private static final Map<UUID, String> LAST_CELL = new HashMap<>();
+    /** 实时层帧：只在内存里、随同步包发，不写存档；与历史帧分开。 */
+    private static final Map<String, byte[]> LIVE_FRAMES = new HashMap<>();
     private static volatile BreakRecord lastPlayerBreak;
     private static int tickCounter;
     private static boolean loaded;
+    private static boolean liveDirty;
 
     private record BreakRecord(UUID uuid, long millis, String dim, long packed) {
     }
@@ -180,13 +183,16 @@ public final class PortalLogic {
         if (config.immersive) {
             refreshFunnels(server, config);
         }
-        if (config.doorInDoorSnapshots
-                && tickCounter % (TICK_INTERVAL * Math.max(1, config.snapshotRefreshTicks)) == 0) {
-            refreshSnapshots(server);
+        if (tickCounter % (TICK_INTERVAL * Math.max(1, config.snapshotRefreshTicks)) == 0) {
+            refreshSnapshots(server, config);
         }
-        if (STATE.consumeDirty()) {
-            syncAll(server);
+        boolean dirty = STATE.consumeDirty();
+        if (dirty) {
             PortalSave.save(server, STATE);
+        }
+        if (dirty || liveDirty) {
+            syncAll(server);
+            liveDirty = false;
         }
     }
 
@@ -210,6 +216,9 @@ public final class PortalLogic {
             ServerLevel brokenLevel = aliveA ? levelB : levelA;
             ServerLevel survivorLevel = aliveA ? levelA : levelB;
             STATE.unbind(broken);
+            LIVE_FRAMES.remove(a.key());
+            LIVE_FRAMES.remove(b.key());
+            liveDirty = true;
             removeDoor(survivorLevel, survivor);
             dropDoorItem(server, brokenLevel, broken);
             PortalTickets.dropLevel(broken.dim());
@@ -348,24 +357,47 @@ public final class PortalLogic {
         }
     }
 
-    /** 快照只在跨门时由 captureDeparture 覆盖；这里只兜底补拍没有图的门。 */
-    private static void refreshSnapshots(MinecraftServer server) {
+    /**
+     * 历史帧只兜底补拍没有图的门（跨门时由 captureDeparture 覆盖）；
+     * 实时层帧按低频刷新，只对附近有玩家的门采样，不标 STATE 脏、不写盘。
+     */
+    private static void refreshSnapshots(MinecraftServer server, PortalConfig config) {
         for (PortalPair pair : STATE.pairs()) {
-            fillMissing(server, pair);
+            for (PortalEnd end : new PortalEnd[]{pair.a(), pair.b()}) {
+                if (pair.snapshot(end).length == 0) {
+                    PortalEnd far = pair.other(end);
+                    ServerLevel level = levelOf(server, far.dim());
+                    if (level != null) {
+                        STATE.putSnapshot(end, PortalSnapshot.capture(level, far),
+                                System.currentTimeMillis());
+                    }
+                }
+                if (!config.immersive || !nearPlayer(server, end)) {
+                    continue;
+                }
+                PortalEnd far = pair.other(end);
+                ServerLevel level = levelOf(server, far.dim());
+                if (level != null) {
+                    LIVE_FRAMES.put(end.key(), PortalSnapshot.capture(level, far));
+                    liveDirty = true;
+                }
+            }
         }
     }
 
-    private static void fillMissing(MinecraftServer server, PortalPair pair) {
-        for (PortalEnd end : new PortalEnd[]{pair.a(), pair.b()}) {
-            if (pair.snapshot(end).length > 0) {
+    private static boolean nearPlayer(MinecraftServer server, PortalEnd end) {
+        BlockPos at = BlockPos.of(end.packed());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!player.level().dimension().toString().equals(end.dim())) {
                 continue;
             }
-            PortalEnd far = pair.other(end);
-            ServerLevel level = levelOf(server, far.dim());
-            if (level != null) {
-                STATE.putSnapshot(end, PortalSnapshot.capture(level, far), System.currentTimeMillis());
+            double dx = player.getX() - (at.getX() + 0.5D);
+            double dz = player.getZ() - (at.getZ() + 0.5D);
+            if (dx * dx + dz * dz <= 64.0D * 64.0D) {
+                return true;
             }
         }
+        return false;
     }
 
     private static ServerLevel levelOf(MinecraftServer server, String dim) {
@@ -379,7 +411,9 @@ public final class PortalLogic {
         for (PortalPair pair : STATE.pairs()) {
             pairs.add(new PortalSyncPayload.PairData(
                     pair.a().key(), pair.snapshot(pair.a()), pair.snapshotTime(pair.a()),
-                    pair.b().key(), pair.snapshot(pair.b()), pair.snapshotTime(pair.b())));
+                    LIVE_FRAMES.getOrDefault(pair.a().key(), new byte[0]),
+                    pair.b().key(), pair.snapshot(pair.b()), pair.snapshotTime(pair.b()),
+                    LIVE_FRAMES.getOrDefault(pair.b().key(), new byte[0])));
         }
         return new PortalSyncPayload(config.immersive, config.doorInDoorSnapshots,
                 config.snapshotWidth, config.snapshotHeight, pairs);

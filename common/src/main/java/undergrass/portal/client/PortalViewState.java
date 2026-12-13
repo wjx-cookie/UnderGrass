@@ -1,0 +1,80 @@
+package undergrass.portal.client;
+
+import undergrass.portal.PortalCulling;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 绘制时的视线剔除，纯逻辑（只吃 double / int / 字符串，不碰 MC 客户端类）。
+ * 从客户端同步缓存里拿到当前维度的所有门端点，按「视锥 + 距离 + 漏斗」收窄
+ * 成这一帧真正要画的门；渲染器再把方块 AABB 交给原版 Frustum 做最后一道。
+ *
+ * 2×1 门、四朝向、A↔B 唯一绑定，所以没有任意形状框架匹配、没有缩放旋转，
+ * 也不做递归层规划——最终档只有一层实时窗口 + 门里那扇门的历史帧。
+ */
+public final class PortalViewState {
+    /** 超过这个距离的门不画；同时把漏斗张开限制住。 */
+    public static final int MAX_DISTANCE = 48;
+
+    private PortalViewState() {
+    }
+
+    public record View(String endKey, String otherKey, long packed, int facing,
+                       int layer, float attenuation) {
+    }
+
+    public static List<View> compute(String dim, double camX, double camY, double camZ,
+                                     float yaw, float pitch, int radius, int halo,
+                                     List<PortalClientState.Endpoint> endpoints) {
+        List<View> out = new ArrayList<>();
+        int eyeX = (int) Math.floor(camX);
+        int eyeY = (int) Math.floor(camY);
+        int eyeZ = (int) Math.floor(camZ);
+        for (PortalClientState.Endpoint end : endpoints) {
+            if (!end.dim().equals(dim)) {
+                continue;
+            }
+            int doorX = packedX(end.packed());
+            int doorY = packedY(end.packed());
+            int doorZ = packedZ(end.packed());
+            double dx = camX - (doorX + 0.5D);
+            double dy = camY - (doorY + 1.0D);
+            double dz = camZ - (doorZ + 0.5D);
+            if (dx * dx + dy * dy + dz * dz > (double) MAX_DISTANCE * MAX_DISTANCE) {
+                continue;
+            }
+            Set<Long> funnel = PortalCulling.funnel(eyeX, eyeZ, doorX, doorZ,
+                    end.facing(), radius, halo);
+            if (!funnel.contains(PortalCulling.chunkKey(doorX >> 4, doorZ >> 4))) {
+                continue;
+            }
+            out.add(new View(end.key(), end.otherKey(), end.packed(), end.facing(),
+                    0, PortalCulling.layerAttenuation(0)));
+        }
+        return out;
+    }
+
+    /** 相机脏标记：跨格或转头才重算；静止时渲染器连剔除都跳过。 */
+    public static boolean cameraDirty(int x, int y, int z, float yaw, float pitch,
+                                      int lastX, int lastY, int lastZ,
+                                      float lastYaw, float lastPitch) {
+        return PortalCulling.cameraDirty(x, y, z, yaw, pitch, lastX, lastY, lastZ,
+                lastYaw, lastPitch);
+    }
+
+    // BlockPos.asLong()：x 52 位有符号、y 12 位、z 38 位（1.21.1）
+    private static int packedX(long packed) {
+        return (int) (packed >> 38);
+    }
+
+    private static int packedY(long packed) {
+        return (int) ((packed << 52) >> 52);
+    }
+
+    private static int packedZ(long packed) {
+        return (int) ((packed << 26) >> 38);
+    }
+
+}

@@ -26,8 +26,12 @@ public record PortalSyncPayload(boolean immersive, boolean doorInDoorSnapshots,
     public static final StreamCodec<RegistryFriendlyByteBuf, PortalSyncPayload> CODEC =
             StreamCodec.of((buf, value) -> value.write(buf), PortalSyncPayload::read);
 
-    public record PairData(String aKey, byte[] aSnapshot, long aTime,
-                           String bKey, byte[] bSnapshot, long bTime) {
+    /**
+     * aSnapshot/bSnapshot 是「上次离开 / 穿越时拍的图」（门中门用，随存档落盘）；
+     * aLive/bLive 是低频刷新的实时层帧（只在内存里，随包发，不落盘）。
+     */
+    public record PairData(String aKey, byte[] aSnapshot, long aTime, byte[] aLive,
+                           String bKey, byte[] bSnapshot, long bTime, byte[] bLive) {
     }
 
     @Override
@@ -45,9 +49,11 @@ public record PortalSyncPayload(boolean immersive, boolean doorInDoorSnapshots,
             buf.writeUtf(pair.aKey());
             buf.writeByteArray(pair.aSnapshot());
             buf.writeLong(pair.aTime());
+            buf.writeByteArray(pair.aLive());
             buf.writeUtf(pair.bKey());
             buf.writeByteArray(pair.bSnapshot());
             buf.writeLong(pair.bTime());
+            buf.writeByteArray(pair.bLive());
         }
     }
 
@@ -62,10 +68,13 @@ public record PortalSyncPayload(boolean immersive, boolean doorInDoorSnapshots,
             String aKey = buf.readUtf();
             byte[] aSnapshot = buf.readByteArray();
             long aTime = buf.readLong();
+            byte[] aLive = buf.readByteArray();
             String bKey = buf.readUtf();
             byte[] bSnapshot = buf.readByteArray();
             long bTime = buf.readLong();
-            pairs.add(new PairData(aKey, aSnapshot, aTime, bKey, bSnapshot, bTime));
+            byte[] bLive = buf.readByteArray();
+            pairs.add(new PairData(aKey, aSnapshot, aTime, aLive,
+                    bKey, bSnapshot, bTime, bLive));
         }
         return new PortalSyncPayload(immersive, snapshots, width, height, List.copyOf(pairs));
     }
