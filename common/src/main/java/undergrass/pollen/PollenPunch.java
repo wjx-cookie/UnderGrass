@@ -3,7 +3,6 @@ package undergrass.pollen;
 import dev.architectury.event.EventResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -37,11 +36,7 @@ public final class PollenPunch {
         if (level.getBlockEntity(pos) instanceof PollenBlockEntity pollen) {
             PollenRelease.releaseAll(level, pos, pollen);
         }
-        if (level instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(UGRegistries.POLLEN_DUST.get(),
-                    pos.getX() + 0.5D, pos.getY() + 0.4D, pos.getZ() + 0.5D,
-                    16, 0.35D, 0.30D, 0.35D, 0.01D);
-        }
+        PollenDustFx.burst(level, pos, 16, 0.35D, 0.4D); // 破坏
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         return EventResult.interruptTrue();
     }

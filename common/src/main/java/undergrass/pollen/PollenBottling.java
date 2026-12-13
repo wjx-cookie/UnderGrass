@@ -46,6 +46,7 @@ public final class PollenBottling {
             bottle.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(tag));
         }
 
+        PollenDustFx.burst(level, pos, 10, 0.30D, 0.35D); // 装走
         // 花粉不可破坏：直接移除方块，不走破坏 / 掉落。
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         if (!player.getAbilities().instabuild) {

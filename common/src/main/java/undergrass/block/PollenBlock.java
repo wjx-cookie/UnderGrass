@@ -3,7 +3,7 @@ package undergrass.block;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import undergrass.blockentity.PollenBlockEntity;
-import undergrass.registry.UGRegistries;
+import undergrass.pollen.PollenDustFx;
 
 /**
  * 花粉方块：沉重核心模型整份复制进自己的 json（不引用原版 id），
@@ -49,15 +49,19 @@ public final class PollenBlock extends FallingBlock implements EntityBlock {
                 context.getHorizontalDirection().getOpposite());
     }
 
-    /** 客户端环境粒子：花粉尘埃在花粉块周围缓慢飘。 */
+    /** 落/跳回花粉块上：扬起一小把花粉尘埃。 */
     @Override
-    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random) {
-        if (random.nextInt(12) == 0) {
-            level.addParticle(UGRegistries.POLLEN_DUST.get(),
-                    pos.getX() + random.nextDouble(),
-                    pos.getY() + 0.3D + random.nextDouble() * 0.5D,
-                    pos.getZ() + random.nextDouble(),
-                    0.0D, 0.0D, 0.0D);
+    public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float fallDistance) {
+        super.fallOn(level, state, pos, entity, fallDistance);
+        PollenDustFx.burst(level, pos, 8, 0.28D, 0.55D);
+    }
+
+    /** 在花粉块上走动/跳跃时偶发零星尘埃。 */
+    @Override
+    public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
+        super.stepOn(level, pos, state, entity);
+        if (level.random.nextInt(8) == 0) {
+            PollenDustFx.burst(level, pos, 2, 0.25D, 0.50D);
         }
     }
 

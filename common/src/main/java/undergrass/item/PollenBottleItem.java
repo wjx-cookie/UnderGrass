@@ -10,7 +10,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import undergrass.blockentity.PollenBlockEntity;
 import undergrass.registry.UGRegistries;
@@ -49,6 +48,8 @@ public final class PollenBottleItem extends Item {
         if (data != null && level.getBlockEntity(target) instanceof PollenBlockEntity pollen) {
             pollen.loadFrom(data.copyTag());
         }
+
+        undergrass.pollen.PollenDustFx.burst(level, target, 10, 0.30D, 0.35D); // 放下
 
         if (player != null && !player.getAbilities().instabuild) {
             player.setItemInHand(context.getHand(), new ItemStack(Items.GLASS_BOTTLE));
