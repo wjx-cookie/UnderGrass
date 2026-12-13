@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- README hyperlinks: file and directory references in the layout chapter (and its Chinese counterpart) now link to their paths in the repo; platform table links to Minecraft Wiki / Fabric / NeoForge / Architectury; Mod Menu, LambDynamicLights, GPL and GitHub Actions link to their upstream pages; Links gained Releases, CI and CHANGELOG entries; Chinese section got a back-to-contents link. All 11 anchors and 25 relative paths verified against the tree. Documentation only, no code changes.
 - README reorganised: added a contents list, a "Project layout and file locations" chapter (where the `modCompileOnly` Mod Menu dependency, its maven repo and version property live; where model / texture / data files go; how entity models differ from block-model JSON), moved Build near the top, pulled the mods-menu config screen into its own Configuration chapter, promoted the Chinese section to a top-level chapter and split its monolithic paragraphs into labelled subsections. The stale immersive-view option list was corrected to the 13 visible options, and duplicated wording removed. No code or behaviour changed.
 
 ### Added

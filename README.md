@@ -23,10 +23,10 @@ the fibres, soil grains and roots of a single grass block.
 
 | | |
 |---|---|
-| Minecraft | `1.21.1` |
-| Loaders | Fabric, NeoForge |
+| Minecraft | [Java Edition 1.21.1](https://minecraft.wiki/w/Java_Edition_1.21.1) |
+| Loaders | [Fabric](https://fabricmc.net/), [NeoForge](https://neoforged.net/) |
 | Java | 21 |
-| Toolchain | Architectury Loom + Architectury API `13.0.11` |
+| Toolchain | [Architectury Loom](https://github.com/architectury/architectury-loom) + [Architectury API](https://github.com/architectury/architectury-api) `13.0.11` |
 | Mod version | `0.1.0` |
 
 Two jars are produced — one for Fabric and one for NeoForge. There is no single
@@ -40,17 +40,17 @@ and client-side registration hooks.
 
 ### Where the compile-time dependency goes
 
-The only optional / compile-time dependency is Mod Menu's API on Fabric (for
+The only optional / compile-time dependency is [Mod Menu](https://modrinth.com/mod/modmenu)'s API on Fabric (for
 the config gear icon). It lives in exactly three places:
 
 | What | Where |
 |---|---|
-| `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"` | `fabric/build.gradle`, `dependencies { }` |
-| Terraformers maven (`https://maven.terraformersmc.com/releases/`) | `fabric/build.gradle`, `repositories { }` |
-| `modmenu_version = 11.0.5` | root `gradle.properties` |
+| `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"` | [`fabric/build.gradle`](fabric/build.gradle), `dependencies { }` |
+| [Terraformers maven](https://maven.terraformersmc.com/releases/) | [`fabric/build.gradle`](fabric/build.gradle), `repositories { }` |
+| `modmenu_version = 11.0.5` | root [`gradle.properties`](gradle.properties) |
 
 The matching runtime wiring is `entrypoints.modmenu` and `custom.modmenu` in
-`fabric/src/main/resources/fabric.mod.json`. Mod Menu supplies the real
+[`fabric/src/main/resources/fabric.mod.json`](fabric/src/main/resources/fabric.mod.json). Mod Menu supplies the real
 interfaces when installed; with it absent the entrypoint is never read. It is
 **not** a runtime dependency and is **not** listed under `depends`. NeoForge
 needs no extra dependency — it uses the built-in `IConfigScreenFactory`
@@ -59,18 +59,18 @@ extension point on the client dist.
 ### Where model / texture files go
 
 All resources shared by both loaders live under
-`common/src/main/resources/assets/undergrass/`:
+[`common/src/main/resources/assets/undergrass/`](common/src/main/resources/assets/undergrass/):
 
 | Path | Contents |
 |---|---|
-| `models/block/`, `models/item/` | block / item model JSON |
-| `textures/block/`, `textures/item/`, `textures/particle/` | matching textures |
-| `blockstates/`, `particles/`, `lang/` | state definitions, particle defs, translations |
+| [`models/block/`](common/src/main/resources/assets/undergrass/models/block/), [`models/item/`](common/src/main/resources/assets/undergrass/models/item/) | block / item model JSON |
+| [`textures/block/`](common/src/main/resources/assets/undergrass/textures/block/), [`textures/item/`](common/src/main/resources/assets/undergrass/textures/item/), [`textures/particle/`](common/src/main/resources/assets/undergrass/textures/particle/) | matching textures |
+| [`blockstates/`](common/src/main/resources/assets/undergrass/blockstates/), [`particles/`](common/src/main/resources/assets/undergrass/particles/), [`lang/`](common/src/main/resources/assets/undergrass/lang/) | state definitions, particle defs, translations |
 
 Data-driven files (dimension, dimension_type, biome, placed_feature,
 noise_settings, loot_table, tags) live under
-`common/src/main/resources/data/undergrass/` and
-`common/src/main/resources/data/minecraft/tags/`.
+[`common/src/main/resources/data/undergrass/`](common/src/main/resources/data/undergrass/) and
+[`common/src/main/resources/data/minecraft/tags/`](common/src/main/resources/data/minecraft/tags/).
 
 For the **pollen sprite** (not implemented yet) artwork goes into a new
 `textures/entity/` directory — e.g. `pollen_sprite.png` and, if the glow is a
@@ -95,7 +95,7 @@ Artifacts land in `fabric/build/libs/` and `neoforge/build/libs/`.
 To launch a development client: `./gradlew :fabric:runClient` and
 `./gradlew :neoforge:runClient`.
 
-GitHub Actions runs a lightweight build on push, on PR and via manual dispatch;
+[GitHub Actions](https://github.com/wjx-cookie/UnderGrass/actions) runs a lightweight build on push, on PR and via manual dispatch;
 with dependencies cached it finishes in about a minute. **A green build only
 proves the Java compiles and the jars package** — dimension JSON, loot tables,
 blockstates, models and textures are loaded at runtime and are not verified by CI.
@@ -334,7 +334,7 @@ checked once at startup through Architectury's platform API; the result is a
 three-state switch, reported once in the log:
 
 - `ACTIVE` — nothing conflicting; we own the held-item moving light.
-- `DELEGATED` — a moving-light library (e.g. `lambdynlights`) is installed, so
+- `DELEGATED` — a moving-light library (e.g. [LambDynamicLights](https://modrinth.com/mod/lambdynamiclights)) is installed, so
   **only the player's held-item light is handed to it**: we stop registering
   held-item sources, but the virtual light table, both mixin injections and the
   single `checkBlock` front door all stay on. Only this one generic capability
@@ -434,13 +434,13 @@ The screen is drawn with vanilla GUI widgets over the two self-read properties
 files, paged 8 rows at a time, with per-page defaults, save, and prev/next.
 Saving reloads the portal config immediately; lighting detection happens at
 startup, so those entries are marked "needs restart" in the title.
-`ConfigOptions` is the single source of truth — adding a line there adds a row
+[`ConfigOptions`](common/src/main/java/undergrass/config/ConfigOptions.java) is the single source of truth — adding a line there adds a row
 to the screen.
 
 - **NeoForge**: the built-in `IConfigScreenFactory` extension point is
   registered on the client dist, so UnderGrass gets a config button in the
   built-in mod list. Nothing external is needed.
-- **Fabric**: Mod Menu *auto-detects* the mod entry and `custom.modmenu`
+- **Fabric**: [Mod Menu](https://modrinth.com/mod/modmenu) *auto-detects* the mod entry and `custom.modmenu`
   metadata, but **not** the config entries themselves — a gear icon needs a
   `modmenu` entrypoint implementing `ModMenuApi`. `fabric.mod.json` declares
   that entrypoint, and `com.terraformersmc:modmenu:11.0.5` is a
@@ -581,14 +581,16 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 ## 中文说明
 
+[↑ 返回目录](#contents)
+
 本项目是 **草方块里的微观世界**（玩家缩小进入一块草方块内部），不是地下/洞穴世界，尚未发布。
 
 采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
 
 #### 文件位置
 
-- **编译期依赖**（仅 Fabric 的 Mod Menu API，运行时可选）三处：`fabric/build.gradle` 的 `dependencies { }` 里 `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"`、同文件 `repositories { }` 里的 Terraformers maven（`https://maven.terraformersmc.com/releases/`）、根 `gradle.properties` 的 `modmenu_version = 11.0.5`；配套声明在 `fabric/src/main/resources/fabric.mod.json` 的 `entrypoints.modmenu` 与 `custom.modmenu`。不进 `depends`、不新增运行时依赖；NeoForge 侧一行依赖都不用。
-- **双端共用资源一律放** `common/src/main/resources/assets/undergrass/`：`models/block/`、`models/item/`（模型 json），`textures/block/`、`textures/item/`、`textures/particle/`（贴图），`blockstates/`、`particles/`、`lang/`；数据包文件放 `common/src/main/resources/data/undergrass/` 与 `data/minecraft/tags/`。
+- **编译期依赖**（仅 Fabric 的 [Mod Menu](https://modrinth.com/mod/modmenu) API，运行时可选）三处：[`fabric/build.gradle`](fabric/build.gradle) 的 `dependencies { }` 里 `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"`、同文件 `repositories { }` 里的 [Terraformers maven](https://maven.terraformersmc.com/releases/)、根 [`gradle.properties`](gradle.properties) 的 `modmenu_version = 11.0.5`；配套声明在 [`fabric/src/main/resources/fabric.mod.json`](fabric/src/main/resources/fabric.mod.json) 的 `entrypoints.modmenu` 与 `custom.modmenu`。不进 `depends`、不新增运行时依赖；NeoForge 侧一行依赖都不用。
+- **双端共用资源一律放** [`common/src/main/resources/assets/undergrass/`](common/src/main/resources/assets/undergrass/)：`models/block/`、`models/item/`（模型 json），`textures/block/`、`textures/item/`、`textures/particle/`（贴图），`blockstates/`、`particles/`、`lang/`；数据包文件放 [`common/src/main/resources/data/undergrass/`](common/src/main/resources/data/undergrass/) 与 [`data/minecraft/tags/`](common/src/main/resources/data/minecraft/tags/)。
 - **花粉精灵**（未实现）贴图新建 `textures/entity/`，如 `pollen_sprite.png`、自发光层 `pollen_sprite_emissive.png`；瓶装物品用 `textures/item/pollen_sprite_bottle.png` + `models/item/pollen_sprite_bottle.json`。**实体模型不是 `models/block` 那种 json**，1.21.1 用 Java 的 `ModelPart` 搭层级（或实体模型加载器），模型／渲染器类放 `common/.../pollen/client/`，渲染器注册分别挂 Fabric 客户端入口与 NeoForge 客户端入口——贴图共用、只有注册分端，和现有粒子提供者分工一致。
 
 #### 缩小之门与传送
@@ -609,9 +611,9 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 #### 模组菜单配置屏幕
 
-**模组菜单里的配置屏幕**：只暴露**有用的设置项**＝功能开关、可接管策略、明显的性能档、会改变玩法的开关；内部常量（漏斗余量、快照尺寸、视差／衰减系数、滞留与对账周期、掉落散布、归属窗口等）留在代码里，不在屏幕上堆一排没人动的数字。屏幕用原版 GUI 组件自绘，直接读写两个 properties 文件，每页 8 行、可翻页、可恢复本页默认、可保存；保存后门配置立刻 reload，光照检测在启动期做，标题里标注「光照项需重启生效」。`ConfigOptions` 是唯一清单，加一行屏幕就多一行。
+**模组菜单里的配置屏幕**：只暴露**有用的设置项**＝功能开关、可接管策略、明显的性能档、会改变玩法的开关；内部常量（漏斗余量、快照尺寸、视差／衰减系数、滞留与对账周期、掉落散布、归属窗口等）留在代码里，不在屏幕上堆一排没人动的数字。屏幕用原版 GUI 组件自绘，直接读写两个 properties 文件，每页 8 行、可翻页、可恢复本页默认、可保存；保存后门配置立刻 reload，光照检测在启动期做，标题里标注「光照项需重启生效」。[`ConfigOptions`](common/src/main/java/undergrass/config/ConfigOptions.java) 是唯一清单，加一行屏幕就多一行。
 - **NeoForge**：用内置的 `IConfigScreenFactory` 扩展点，在客户端 dist 注册，模组列表里直接出现配置按钮，不需要任何外部库。
-- **Fabric**：Mod Menu **自动探测的是 mod 条目与 `custom.modmenu` 元数据，不是配置项**；要齿轮按钮得有 `modmenu` entrypoint 实现 `ModMenuApi`。`fabric.mod.json` 声明该 entrypoint，`com.terraformersmc:modmenu:11.0.5` 是 **`modCompileOnly`（编译期／运行时可选）**，装了 Mod Menu 就由它提供真正的接口、没装时该入口根本不读；不新增运行时依赖，也不列进 `depends`。
+- **Fabric**：[Mod Menu](https://modrinth.com/mod/modmenu) **自动探测的是 mod 条目与 `custom.modmenu` 元数据，不是配置项**；要齿轮按钮得有 `modmenu` entrypoint 实现 `ModMenuApi`。`fabric.mod.json` 声明该 entrypoint，`com.terraformersmc:modmenu:11.0.5` 是 **`modCompileOnly`（编译期／运行时可选）**，装了 Mod Menu 就由它提供真正的接口、没装时该入口根本不读；不新增运行时依赖，也不列进 `depends`。
 
 屏幕里共 13 项：光照 `mode`／`incompatible_mods`／`dynamic_light_mods`／`held_item_light`／`water_extinction`；门 `immersive`／`view_culling`／`door_in_door_snapshots`／`load_radius`／`snapshot_refresh_ticks`／`half_tick`／`teleport_enabled`，全部真接线、加载时夹紧。
 
@@ -641,7 +643,7 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 ## License
 
-**GPL-3.0-or-later.** See [LICENSE](LICENSE).
+[**GPL-3.0-or-later**](https://www.gnu.org/licenses/gpl-3.0.html). See [LICENSE](LICENSE).
 
 Copyright (c) 2026 wjx-cookie
 
@@ -652,3 +654,6 @@ will be licensed separately.
 
 - Source: https://github.com/wjx-cookie/UnderGrass
 - Issues: https://github.com/wjx-cookie/UnderGrass/issues
+- [Releases](https://github.com/wjx-cookie/UnderGrass/releases)
+- [CI / Actions](https://github.com/wjx-cookie/UnderGrass/actions)
+- [CHANGELOG.md](CHANGELOG.md)
