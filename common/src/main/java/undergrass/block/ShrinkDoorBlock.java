@@ -17,19 +17,24 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * 缩小之门：任意门式的单侧通道。
  *
  * 门板按原版 DoorBlock 正常开关；在门板的**对侧**（HORIZONTAL_FACING 所指的一边）
- * 始终叠一块 3px 厚的实心背板：
+ * 始终叠一块近乎零厚度（1px）的背板平面：
  * - 从背板那侧看，门是一堵木板墙，永远走不进来（"另一边堵着"）；
  * - 从门板那侧打开门后，可以走进门格，但被背板挡住，穿不到另一侧。
  *
- * 背板渲染暂用原版橡木木板纹理（shrink_door_back 模型），门内透视"能看见后面"留待后续。
+ * 背板渲染暂用原版橡木木板纹理（shrink_door_back 模型）：1px 主体平面 +
+ * 四周 4 条薄侧面门框（各凸出 1px），从斜角看不显单薄。门内透视"能看见后面"留待后续。
  * 门本体模型、掉落、无配方、开关行为都沿用原版门，不改。
  */
 public final class ShrinkDoorBlock extends DoorBlock {
-    /** 背板在 FACING 方向那一侧的 3px 薄板；四个方向预先算好，热路径只做一次 or。 */
-    private static final VoxelShape BACK_EAST = Block.box(13, 0, 0, 16, 16, 16);
-    private static final VoxelShape BACK_WEST = Block.box(0, 0, 0, 3, 16, 16);
-    private static final VoxelShape BACK_NORTH = Block.box(0, 0, 0, 16, 16, 3);
-    private static final VoxelShape BACK_SOUTH = Block.box(0, 0, 13, 16, 16, 16);
+    /**
+     * 背板碰撞只占 1px：几乎是零厚度的平面，不挤占门格内部空间。
+     * 四个方向预先算好，热路径只做一次 or。
+     * 渲染上的 4 条薄侧面门框（shrink_door_back）只是视觉凸出 1px，不进碰撞。
+     */
+    private static final VoxelShape BACK_EAST = Block.box(15, 0, 0, 16, 16, 16);
+    private static final VoxelShape BACK_WEST = Block.box(0, 0, 0, 1, 16, 16);
+    private static final VoxelShape BACK_NORTH = Block.box(0, 0, 0, 16, 16, 1);
+    private static final VoxelShape BACK_SOUTH = Block.box(0, 0, 15, 16, 16, 16);
 
     public ShrinkDoorBlock(BlockBehaviour.Properties properties, BlockSetType type) {
         super(type, properties);
