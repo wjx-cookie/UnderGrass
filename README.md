@@ -72,13 +72,19 @@ noise_settings, loot_table, tags) live under
 [`common/src/main/resources/data/undergrass/`](common/src/main/resources/data/undergrass/) and
 [`common/src/main/resources/data/minecraft/tags/`](common/src/main/resources/data/minecraft/tags/).
 
-For the **pollen sprite** (not implemented yet) artwork goes into a new
+For the **pollen sprite** the artwork goes into a new
 `textures/entity/` directory — e.g. `pollen_sprite.png` and, if the glow is a
 separate layer, `pollen_sprite_emissive.png`; the bottled item uses
 `textures/item/pollen_sprite_bottle.png` plus
 `models/item/pollen_sprite_bottle.json`. **Entity models are not
 `models/block`-style JSON**: in 1.21.1 the geometry is built in Java with
-`ModelPart` (or via an entity model loader), so the model class goes under
+`ModelPart` (or via an entity model loader). For now it **copies, not references**,
+the vanilla allay: `PollenSpriteModel.createBodyLayer()` takes
+`AllayModel.createBodyLayer()` verbatim and bakes it into our own
+`undergrass:pollen_sprite` model layer, while `pollen_sprite.png`,
+`pollen_sprite_emissive.png` and `pollen_sprite_emissive_dim.png` are full copies
+of the allay sheet under our own namespace. No `minecraft:` path is referenced.
+The model class goes under
 `common/.../pollen/client/` (`PollenSpriteModel` / `PollenSpriteRenderer` /
 the emissive layer), while renderer registration is hooked from
 `fabric/.../client/ExampleModFabricClient` and the NeoForge client entry —
@@ -261,8 +267,9 @@ compiles Java.
 - Nest occupancy strictly follows the vanilla `BeehiveBlockEntity` `Bees` list
   (`entity_data` / `ticks_in_hive` / `min_ticks_in_hive`) and travels with the
   bottle's `BLOCK_ENTITY_DATA`, so occupants already inside are taken along
-  while ones outside are left alone. The pollen sprite entity itself is **not
-  implemented yet** — the release path is in place for when it lands.
+  while ones outside are left alone. The pollen sprite entity is now
+  implemented and consumes that release path — see
+  [Pollen sprite — behaviour design](#pollen-sprite--behaviour-design).
 - `undergrass:pollen_dust` is a dust particle with an **8×8 sprite holding a
   single honey-yellow mote** — an irregular grain with a bright core and a
   deeper yellow rim, not a solid square. Vanilla particle textures are 8×8 too.
@@ -459,10 +466,11 @@ Visible options (13): light — `mode`, `incompatible_mods`,
 **The pollen line comes before everything else.** After it, the order is:
 grass-tree blocks → hand-drawn textures → the short-grass biome → tree features →
 structures. The short-grass biome itself is now registered (see "The dimension");
-its tree features are still design only. The **pollen block, pollen bottle, pollen dust and release path are
-already implemented** (see "What works now"), as is the **static true lighting
-pipeline with its held-item moving light**; the pollen sprite entity and the rest
-below are design only, not in the code yet.
+its tree features are still design only. The **pollen block, pollen bottle,
+pollen dust, release path, static true lighting pipeline with its held-item
+moving light, and the pollen sprite entity** are all implemented (see
+"What works now"). The behaviour contract below is the design record for that
+entity; the flower tree, grass tree and giant-grass biome remain design only.
 
 ### Pollen line (highest priority)
 
@@ -488,11 +496,12 @@ below are design only, not in the code yet.
   (taming, reputation, splitting, water rules, light/glow layers) is recorded
   under [Pollen sprite — behaviour design](#pollen-sprite--behaviour-design-design-only).
 
-### Pollen sprite — behaviour design (design only)
+### Pollen sprite — behaviour design
 
-The entity is built on the allay's brain/Activity system, not the old
-GoalSelector. The model and textures are made separately; this section is the
-AI contract only. It plugs into the existing lighting API (`register` /
+Design contract: the entity is intended to move to the allay's brain/Activity
+system; **this first implementation uses the Goal system instead** so the whole
+behaviour loop can be verified in game. The model and textures are made
+separately (copied from the allay for now); this section is the AI contract. It plugs into the existing lighting API (`register` /
 `remove`, `levelKeyOf`, `shouldTickSource`, `waterSensitiveLevel`) and keeps the
 table's "by cell, not by entity" rule, the single `checkBlock` front door and
 zero work while idle. Day/night reads the dimension's own time
@@ -572,8 +581,8 @@ small grass trees only for now; 2×2 four-sprout growing and large grass trees
 Deliberately **not** in this version: the giant-grass biome, small grass-tree
 blocks / features, crafting recipes, petal and
 filament shapes, and mob code (designs are being revealed one at a time — the
-pollen sprite is the first, and it has no code yet; its AI contract is now fully
-recorded in the section above). The dimension entrance
+pollen sprite is the first, and its entity / AI contract is now in code — see
+the section above). The dimension entrance
 itself (paired doors, teleport) and the single-layer see-through view are now
 implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not.
 
@@ -591,7 +600,7 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 - **编译期依赖**（仅 Fabric 的 [Mod Menu](https://modrinth.com/mod/modmenu) API，运行时可选）三处：[`fabric/build.gradle`](fabric/build.gradle) 的 `dependencies { }` 里 `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"`、同文件 `repositories { }` 里的 [Terraformers maven](https://maven.terraformersmc.com/releases/)、根 [`gradle.properties`](gradle.properties) 的 `modmenu_version = 11.0.5`；配套声明在 [`fabric/src/main/resources/fabric.mod.json`](fabric/src/main/resources/fabric.mod.json) 的 `entrypoints.modmenu` 与 `custom.modmenu`。不进 `depends`、不新增运行时依赖；NeoForge 侧一行依赖都不用。
 - **双端共用资源一律放** [`common/src/main/resources/assets/undergrass/`](common/src/main/resources/assets/undergrass/)：`models/block/`、`models/item/`（模型 json），`textures/block/`、`textures/item/`、`textures/particle/`（贴图），`blockstates/`、`particles/`、`lang/`；数据包文件放 [`common/src/main/resources/data/undergrass/`](common/src/main/resources/data/undergrass/) 与 [`data/minecraft/tags/`](common/src/main/resources/data/minecraft/tags/)。
-- **花粉精灵**（未实现）贴图新建 `textures/entity/`，如 `pollen_sprite.png`、自发光层 `pollen_sprite_emissive.png`；瓶装物品用 `textures/item/pollen_sprite_bottle.png` + `models/item/pollen_sprite_bottle.json`。**实体模型不是 `models/block` 那种 json**，1.21.1 用 Java 的 `ModelPart` 搭层级（或实体模型加载器），模型／渲染器类放 `common/.../pollen/client/`，渲染器注册分别挂 Fabric 客户端入口与 NeoForge 客户端入口——贴图共用、只有注册分端，和现有粒子提供者分工一致。
+- **花粉精灵**（未实现）贴图新建 `textures/entity/`，如 `pollen_sprite.png`、自发光层 `pollen_sprite_emissive.png`；瓶装物品用 `textures/item/pollen_sprite_bottle.png` + `models/item/pollen_sprite_bottle.json`。**实体模型不是 `models/block` 那种 json**，1.21.1 用 Java 的 `ModelPart` 搭层级（或实体模型加载器），模型／渲染器类放 `common/.../pollen/client/`；**几何不是手写**：`PollenSpriteModel.createBodyLayer()` 直接取原版 `AllayModel.createBodyLayer()` 烘到自家 `undergrass:pollen_sprite` 模型层，三张贴图整份复制进 `textures/entity/`，不引用任何 `minecraft:` 路径。渲染器注册分别挂 Fabric 客户端入口与 NeoForge 客户端入口——贴图共用、只有注册分端，和现有粒子提供者分工一致。
 
 #### 缩小之门与传送
 
@@ -603,7 +612,7 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 #### 花粉方块、瓶与尘埃粒子
 
-**花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
+**花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体已落地，放出通道由实体接上。
 
 #### 静态真光照与兼容回退
 
@@ -627,7 +636,7 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 #### 花粉精灵行为设计（仅设计，未写码）
 
-**花粉精灵行为设计（仅设计，未写码）**：以悦灵为基底（brain/Activity 体系，不是老式 GoalSelector），不抄采蜜授粉／蜂巢产蜜那套；模型与贴图由作者单独做，这里只记 AI 口径。接现成的光照 API（`register`/`remove`、`levelKeyOf`、`shouldTickSource`、`waterSensitiveLevel`），守住「按格不按实体」「只走 `checkBlock` 正门」「静止零开销」；夜出昼归读**草下维度自己的时间**（有 skylight）。
+**花粉精灵行为设计**：以悦灵为基底（brain/Activity 体系，不是老式 GoalSelector），不抄采蜜授粉／蜂巢产蜜那套；模型与贴图由作者单独做，这里只记 AI 口径。接现成的光照 API（`register`/`remove`、`levelKeyOf`、`shouldTickSource`、`waterSensitiveLevel`），守住「按格不按实体」「只走 `checkBlock` 正门」「静止零开销」；夜出昼归读**草下维度自己的时间**（有 skylight）。
 
 **未驯服**：夜里在**以自己巢坐标为中心**、半径可配置的固定范围活动；有玩家路过就主动在玩家周围盘旋（移动火把）。玩家**手持水桶**或**声誉过低**则躲避——声誉是随玩家存档持久化的玩家级计数，破坏巢／伤害精灵扣分、缓慢恢复，阈值／幅度／恢复速率全配置可调，低声誉躲避比水桶躲得更远。行为优先级 **躲避 > 入住 > 消散 > 盘旋**；「日出消散」和「遇水即化」是**死亡方式**，不插进行为表。白天有巢归巢、无巢日出消散；**未驯服的遇水即化（死亡）**：含雨雪、玩家倒的水、水体；雨天算但会**归巢躲雨**，白天在 Bees 数据层里的安全；玩家倒水弄死精灵算「伤害精灵」扣声誉。一巢**最多 3 只**；巢被破坏（装瓶除外）时精灵围原址、伴 BREAK 尘埃，在**原位同朝向**变出一个**空巢**；装瓶把精灵全带走、不算破坏扣声誉、自然不重放。无家可归的优先入住周围未满的巢；巢未满时里面（空巢则周围）随机一只**分裂成两个幼年**：1→2、幼年占位、仅夜间低频带冷却、一只回自己原来的巢一只入住；幼年 7 光不可分裂，成长时长配置可调，长大后全恢复。3 只上限自然收住循环。消散与重放空巢都用现有 `PollenDustFx.Mode.BREAK` 尘埃。
 
@@ -637,7 +646,7 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 #### 下一步与构建
 
-**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵实体与上述 AI（模型贴图由作者做）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
+**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵 AI 换轨到悦灵 brain/Activity 体系与正式模型贴图（暂时复制悦灵外观）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
 
 **构建**：`./gradlew build`，GitHub Actions 在 push / PR / 手动触发时做轻量编译（约 1 分钟）。编译绿只代表 Java 能编，数据包、模型贴图与地形错误必须进游戏才能发现。
 
