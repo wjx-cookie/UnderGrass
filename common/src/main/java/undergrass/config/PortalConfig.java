@@ -39,26 +39,29 @@ public final class PortalConfig {
     public final boolean teleportEnabled;
 
     private PortalConfig(Properties p) {
+        // 可配置项：主功能开关、可接管策略、明显性能档、玩法开关。
         immersive = bool(p, "immersive", true);
         viewCulling = bool(p, "view_culling", true);
         doorInDoorSnapshots = bool(p, "door_in_door_snapshots", true);
         loadRadius = clamp(intVal(p, "load_radius", 2), 0, 8);
-        halo = clamp(intVal(p, "halo", 1), 0, 4);
         snapshotRefreshTicks = clamp(intVal(p, "snapshot_refresh_ticks", 5), 1, 200);
-        snapshotWidth = clamp(intVal(p, "snapshot_width", 16), 8, 64);
-        snapshotHeight = clamp(intVal(p, "snapshot_height", 32), 8, 128);
-        funnelHoldTicks = clamp(intVal(p, "funnel_hold_ticks", 200), 0, 6000);
         halfTick = bool(p, "half_tick", false);
-        viewDistance = clamp(intVal(p, "view_distance", 48), 4, 256);
-        viewHoldMillis = clamp(intVal(p, "view_hold_millis", 400), 0, 5000);
-        innerQuadScale = clamp(floatVal(p, "inner_quad_scale", 0.14F), 0.05F, 0.45F);
-        innerParallax = clamp(floatVal(p, "inner_parallax", 0.35F), 0.0F, 1.0F);
-        layerAttenuation = clamp(floatVal(p, "layer_attenuation", 0.72F), 0.1F, 1.0F);
-        crossDoorReach = clamp(intVal(p, "cross_door_reach", 24), 1, 128);
-        dropSpread = clamp(floatVal(p, "drop_spread", 0.8F), 0.0F, 4.0F);
-        playerBreakWindowMillis = clamp(intVal(p, "player_break_window_millis", 5000), 0, 60000);
-        reconcileTicks = clamp(intVal(p, "reconcile_ticks", 5), 1, 200);
         teleportEnabled = bool(p, "teleport_enabled", true);
+
+        // 内部常量：不进配置屏幕。字段名保留，调用点不必改，行为与之前默认值一致。
+        halo = 1;
+        snapshotWidth = 16;
+        snapshotHeight = 32;
+        funnelHoldTicks = 200;
+        viewDistance = 48;
+        viewHoldMillis = 400;
+        innerQuadScale = 0.14F;
+        innerParallax = 0.35F;
+        layerAttenuation = 0.72F;
+        crossDoorReach = 24;
+        dropSpread = 0.8F;
+        playerBreakWindowMillis = 5000L;
+        reconcileTicks = 5;
     }
 
     public static PortalConfig get() {
@@ -91,19 +94,8 @@ public final class PortalConfig {
         }
     }
 
-    private static float floatVal(Properties p, String key, float def) {
-        try {
-            return Float.parseFloat(p.getProperty(key, Float.toString(def)).trim());
-        } catch (NumberFormatException e) {
-            return def;
-        }
-    }
-
     private static int clamp(int v, int lo, int hi) {
         return Math.max(lo, Math.min(hi, v));
     }
 
-    private static float clamp(float v, float lo, float hi) {
-        return Math.max(lo, Math.min(hi, v));
-    }
 }

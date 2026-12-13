@@ -5,7 +5,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import undergrass.config.LightSettings;
 
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -13,13 +12,14 @@ import java.util.List;
  * 静态真光照 / 移动光照的兼容回退：在模组加载就绪阶段检测一次，结果全程不变。
  *
  * - ACTIVE：自己管，手持发光物品由 LuminousItems + MinecraftLightBridge 登记。
- * - DELEGATED：装了专门的移动光源库 → **整个移动光照交给它**，我们自己的
- *   静态真光照整条关闭，和 DISABLED 动作完全一致（mixin 短路、表不 tick、
- *   不 flush、不 checkBlock、已登记光源全撤销）。只是原因/日志不同，便于排查。
- * - DISABLED：检测到引擎替换 / 不兼容模组，整条链路自动关，动作同上。
+ * - DELEGATED：装了专门的移动光源库 → **只把玩家手持光源那一段交给它**，
+ *   我们不再登记手持光源；虚拟光表、mixin、唯一正门全部保留，花粉精灵
+ *   仍走自己的光照链路。交出去的只是「物品手持」这一件通用能力，不动玩法语义。
+ * - DISABLED：检测到引擎替换 / 不兼容模组，整条链路自动关：mixin 短路、
+ *   表不 tick、不 flush、不周期 checkBlock，并把整张表走正门撤销发掉。
  *
- * 也就是说只有 ACTIVE 时 lightingEnabled() 才为 true；库接管后连花粉精灵
- * 都不再走我们的虚拟光表，光源完全由那个库负责，不出现两套光源并存。
+ * 所以 lightingEnabled()（虚拟光表 / mixin）在 ACTIVE 与 DELEGATED 都为真，
+ * movingLightActive()（手持光源登记）只有 ACTIVE 为真。
  *
  * 只依赖已存在的 Architectury API 与 JDK，不新增任何依赖。
  */
@@ -56,7 +56,8 @@ public final class LightCompat {
                 if (!libs.isEmpty()) {
                     mode = Mode.DELEGATED;
                     delegate = String.join(", ", libs);
-                    reason = "our lighting fully disabled, moving lights handed to " + delegate;
+                    reason = "held-item light handed to " + delegate
+                            + " (virtual table kept for pollen sprites)";
                 } else {
                     mode = Mode.ACTIVE;
                 }
@@ -81,8 +82,13 @@ public final class LightCompat {
         return mode;
     }
 
-    /** 整条虚拟光表 / mixin 是否允许工作；只有 ACTIVE 时为真。 */
+    /** 整条虚拟光表 / mixin 是否允许工作；DELEGATED 下仍为真（精灵要用）。 */
     public static boolean lightingEnabled() {
+        return mode != Mode.DISABLED;
+    }
+
+    /** 我们自己的「手持发光物品光源」是否登记；只有 ACTIVE 才登记。 */
+    public static boolean movingLightActive() {
         return mode == Mode.ACTIVE;
     }
 

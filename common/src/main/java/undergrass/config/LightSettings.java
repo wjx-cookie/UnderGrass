@@ -27,9 +27,10 @@ public final class LightSettings {
         incompatible = ids(p.getProperty("incompatible_mods", def("incompatible_mods")));
         dynamicLights = ids(p.getProperty("dynamic_light_mods", def("dynamic_light_mods")));
         heldItemLight = bool(p, "held_item_light", true);
-        heldItemLevelCap = clamp(intVal(p, "held_item_level_cap", 15), 0, 15);
         waterExtinction = bool(p, "water_extinction", true);
-        logDetection = bool(p, "log_detection", true);
+        // 内部常量，不进配置屏幕。
+        heldItemLevelCap = 15;
+        logDetection = true;
     }
 
     private static String def(String key) {
@@ -63,15 +64,4 @@ public final class LightSettings {
         return Boolean.parseBoolean(p.getProperty(key, Boolean.toString(d)).trim());
     }
 
-    private static int intVal(Properties p, String key, int d) {
-        try {
-            return Integer.parseInt(p.getProperty(key, Integer.toString(d)).trim());
-        } catch (NumberFormatException e) {
-            return d;
-        }
-    }
-
-    private static int clamp(int v, int lo, int hi) {
-        return Math.max(lo, Math.min(hi, v));
-    }
 }

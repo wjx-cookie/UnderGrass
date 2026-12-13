@@ -27,39 +27,29 @@ public final class ConfigOptions {
     public record Option(String file, String key, String def, String comment) {
     }
 
+    /**
+     * 只列「玩家／服主真会去改」的开关：主功能开关、可接管策略、明显的性能档、
+     * 以及会改变玩法的开关。内部常量（漏斗余量、快照尺寸、视差系数、对账周期、
+     * 掉落散布、归属窗口等）一律不暴露，留在代码里，避免屏幕上堆一排没人动的数字。
+     */
     public static final List<Option> OPTIONS = List.of(
-            // ---- 光照回退 ----
+            // ---- 光照 ----
             new Option(LIGHT, "mode", "auto", "auto / off / force"),
             new Option(LIGHT, "incompatible_mods",
                     "starlight,phosphor,starlight_neoforge,phosphor_neoforge,starlight_forge,phosphor_forge",
                     "mod ids that fully disable our lighting"),
             new Option(LIGHT, "dynamic_light_mods",
                     "lambdynlights,lambdynamiclights,dynamiclights,dynamic_light,lighty,heldlight,heldlightitems",
-                    "mod ids that take over all moving lights"),
+                    "mod ids that take over HELD-ITEM light only"),
             new Option(LIGHT, "held_item_light", "true", "held glowing items emit light"),
-            new Option(LIGHT, "held_item_level_cap", "15", "0..15 cap for held item light"),
             new Option(LIGHT, "water_extinction", "true", "water extinguishes water-sensitive sources"),
-            new Option(LIGHT, "log_detection", "true", "log the detected lighting mode"),
             // ---- 沉浸式门 ----
             new Option(PORTAL, "immersive", "true", "master visual switch (gameplay stays on)"),
             new Option(PORTAL, "view_culling", "true", "view funnel culling"),
             new Option(PORTAL, "door_in_door_snapshots", "true", "per-door last captured picture"),
             new Option(PORTAL, "load_radius", "2", "strong-load funnel radius, in chunks"),
-            new Option(PORTAL, "halo", "1", "funnel edge margin, in chunks"),
             new Option(PORTAL, "snapshot_refresh_ticks", "5", "live frame refresh interval"),
-            new Option(PORTAL, "snapshot_width", "16", "snapshot width, 8..64"),
-            new Option(PORTAL, "snapshot_height", "32", "snapshot height, 8..128"),
-            new Option(PORTAL, "funnel_hold_ticks", "200", "ticket retention ticks"),
             new Option(PORTAL, "half_tick", "false", "far side block-ticking tickets"),
-            new Option(PORTAL, "view_distance", "48", "max door draw distance"),
-            new Option(PORTAL, "view_hold_millis", "400", "client view set hold, ms"),
-            new Option(PORTAL, "inner_quad_scale", "0.14", "door-in-door quad half-size"),
-            new Option(PORTAL, "inner_parallax", "0.35", "inner quad parallax factor"),
-            new Option(PORTAL, "layer_attenuation", "0.72", "brightness decay per layer"),
-            new Option(PORTAL, "cross_door_reach", "24", "reach for opening the far door"),
-            new Option(PORTAL, "drop_spread", "0.8", "scatter radius of the dropped door item"),
-            new Option(PORTAL, "player_break_window_millis", "5000", "player-break attribution window"),
-            new Option(PORTAL, "reconcile_ticks", "5", "binding reconciliation interval"),
             new Option(PORTAL, "teleport_enabled", "true", "stepping into the open door teleports")
     );
 

@@ -47,15 +47,16 @@ public final class MinecraftLightBridge {
 
     private static void onServerTick(MinecraftServer server) {
         if (!LightCompat.lightingEnabled()) {
-            // 不兼容模组或已有移动光源库：整条自己的光照链路一次性收干净。
+            // 不兼容模组：整条自己的光照链路一次性收干净，并走正门发撤销包。
             if (!drained) {
                 drainActive();
-                commit(server, LightSources.shutdown()); // 走唯一正门发撤销包
+                commit(server, LightSources.shutdown());
                 drained = true;
             }
             return;
         }
-        if (LightCompat.settings().heldItemLight) {
+        // DELEGATED：只把「玩家手持光源」交给库，虚拟光表继续服务花粉精灵。
+        if (LightCompat.movingLightActive() && LightCompat.settings().heldItemLight) {
             reconcilePlayers(server);
         } else {
             drainActive();
