@@ -99,12 +99,12 @@ public final class ShrinkDoorBlock extends DoorBlock {
 
     /** 记一次玩家主动破坏；爆炸 / 命令等无玩家破坏由每 tick 对账兜底。 */
     @Override
-    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+    public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         if (!level.isClientSide
                 && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER) {
             undergrass.portal.bridge.PortalLogic.notePlayerBreak(
                     undergrass.portal.bridge.PortalLogic.PlayerRef.of(player), level, pos);
         }
-        super.playerWillDestroy(level, pos, state, player);
+        return super.playerWillDestroy(level, pos, state, player);
     }
 }
