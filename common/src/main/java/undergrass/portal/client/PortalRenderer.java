@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import undergrass.config.PortalConfig;
@@ -83,8 +84,9 @@ public final class PortalRenderer {
         for (PortalViewState.View view : cachedViews) {
             BlockPos lower = BlockPos.of(view.packed());
             // 原版视锥的最后一道剔除，传世界坐标 AABB。
-            if (frustum != null && !frustum.isVisible(lower.getX(), lower.getY(), lower.getZ(),
-                    lower.getX() + 1.0D, lower.getY() + 2.0D, lower.getZ() + 1.0D)) {
+            AABB bounds = new AABB(lower.getX(), lower.getY(), lower.getZ(),
+                    lower.getX() + 1.0D, lower.getY() + 2.0D, lower.getZ() + 1.0D);
+            if (frustum != null && !frustum.isVisible(bounds)) {
                 continue;
             }
             ResourceLocation live = PortalTextureBank.textureFor(view.endKey(),
