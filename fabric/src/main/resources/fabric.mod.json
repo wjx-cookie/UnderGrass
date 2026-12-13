@@ -21,7 +21,15 @@
     ],
     "client": [
       "undergrass.fabric.client.ExampleModFabricClient"
+    ],
+    "modmenu": [
+      "undergrass.fabric.client.UnderGrassModMenu"
     ]
+  },
+  "custom": {
+    "modmenu": {
+      "update_checker": false
+    }
   },
   "mixins": [
     "undergrass.mixins.json"

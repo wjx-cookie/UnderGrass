@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import undergrass.config.LightSettings;
 
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,12 +32,14 @@ public final class LightCompat {
     private static volatile Mode mode = Mode.ACTIVE;
     private static volatile String reason = "no conflicting mod detected";
     private static volatile String delegate = "";
+    private static volatile LightSettings settings = LightSettings.load();
 
     private LightCompat() {
     }
 
     public static void init() {
         LightSettings cfg = LightSettings.load();
+        settings = cfg;
         if (cfg.mode.equals("off")) {
             mode = Mode.DISABLED;
             reason = "mode=off in config/undergrass-light.properties";
@@ -59,7 +62,9 @@ public final class LightCompat {
                 }
             }
         }
-        LOGGER.info("[UnderGrass] static lighting mode={} ({})", mode, reason);
+        if (cfg.logDetection) {
+            LOGGER.info("[UnderGrass] static lighting mode={} ({})", mode, reason);
+        }
     }
 
     private static List<String> loaded(Iterable<String> ids) {
@@ -87,5 +92,10 @@ public final class LightCompat {
 
     public static String delegate() {
         return delegate;
+    }
+
+    /** 启动期定死的配置快照；配置屏幕里改光照项需要重启生效。 */
+    public static LightSettings settings() {
+        return settings;
     }
 }

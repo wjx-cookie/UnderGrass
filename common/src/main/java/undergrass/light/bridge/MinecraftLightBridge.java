@@ -55,7 +55,11 @@ public final class MinecraftLightBridge {
             }
             return;
         }
-        reconcilePlayers(server);
+        if (LightCompat.settings().heldItemLight) {
+            reconcilePlayers(server);
+        } else {
+            drainActive();
+        }
         if (!LightSources.tick()) {
             return; // 批处理窗口未到
         }
@@ -96,7 +100,9 @@ public final class MinecraftLightBridge {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             UUID uuid = player.getUUID();
             SEEN.add(uuid);
-            int light = LuminousItems.heldLevel(player.getMainHandItem(), player.getOffhandItem());
+            int light = Math.min(
+                    LuminousItems.heldLevel(player.getMainHandItem(), player.getOffhandItem()),
+                    LightCompat.settings().heldItemLevelCap);
             if (light <= 0) {
                 Placement before = ACTIVE.remove(uuid);
                 if (before != null) {
@@ -152,7 +158,8 @@ public final class MinecraftLightBridge {
      * 配合 levelKeyOf / shouldTickSource 即可直接使用这套光照链路，无需改链路本身。
      */
     public static int waterSensitiveLevel(Level level, BlockPos pos, int baseLevel) {
-        return LightConditions.effectiveLevel(level, pos, baseLevel, true);
+        return LightConditions.effectiveLevel(level, pos, baseLevel,
+                LightCompat.settings().waterExtinction);
     }
 
     public static String levelKeyOf(Level level) {

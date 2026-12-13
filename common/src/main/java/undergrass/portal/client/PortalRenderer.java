@@ -65,12 +65,12 @@ public final class PortalRenderer {
         long now = System.currentTimeMillis();
         // 版本变化立刻重算；相机变化先吃滞留缓存，过了窗口再重算。
         // 绘制时 frustum.isVisible 仍在，所以短暂复用旧集合不会画出身后的门。
+        PortalConfig config = PortalConfig.get();
         if (versionChanged || (cameraChanged
-                && now - lastComputeMillis >= PortalViewState.VIEW_HOLD_MILLIS)) {
-            PortalConfig config = PortalConfig.get();
+                && now - lastComputeMillis >= config.viewHoldMillis)) {
             cachedViews = PortalViewState.compute(dim, pos.x, pos.y, pos.z,
                     camera.yaw(), camera.pitch(), config.loadRadius, config.halo,
-                    PortalClientState.endpoints());
+                    config.viewDistance, PortalClientState.endpoints());
             lastX = cx;
             lastY = cy;
             lastZ = cz;
@@ -118,11 +118,11 @@ public final class PortalRenderer {
                             : clamp(wrapDegrees(camera.yaw() - capturePose[0]) / 180.0F, -0.4F, 0.4F);
                     float pitchDelta = capturePose == null ? 0.0F
                             : clamp((camera.pitch() - capturePose[1]) / 90.0F, -0.4F, 0.4F);
-                    float innerU = clamp((shift[0] + yawDelta) * 0.35F, -0.3F, 0.3F);
-                    float innerV = clamp((shift[1] + pitchDelta) * 0.35F, -0.3F, 0.3F);
-                    float atten = PortalCulling.layerAttenuation(1);
+                    float innerU = clamp((shift[0] + yawDelta) * config.innerParallax, -0.3F, 0.3F);
+                    float innerV = clamp((shift[1] + pitchDelta) * config.innerParallax, -0.3F, 0.3F);
+                    float atten = config.layerAttenuation;
                     drawInner(buffers.getBuffer(RenderType.textSeeThrough(history)), matrix,
-                            lower, view.facing(), atten, innerU, innerV);
+                            lower, view.facing(), config.innerQuadScale, atten, innerU, innerV);
                 }
             }
         }
@@ -156,9 +156,10 @@ public final class PortalRenderer {
 
     /** 画面里那扇小门：居中缩到约 0.28×0.56，UV 带视差与位姿校正，亮度按第二层衰减。 */
     private static void drawInner(VertexConsumer vc, Matrix4f matrix, BlockPos lower,
-                                  int facing, float atten, float uShift, float vShift) {
-        float lo = 0.36F;
-        float hi = 0.64F;
+                                  int facing, float halfSize, float atten,
+                                  float uShift, float vShift) {
+        float lo = 0.5F - halfSize;
+        float hi = 0.5F + halfSize;
         quad(vc, matrix, lower, facing, EPS * 1.5F,
                 lo, hi, lo, hi,
                 uShift, 1.0F + uShift, vShift, 1.0F + vShift,

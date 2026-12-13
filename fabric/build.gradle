@@ -48,6 +48,8 @@ processResources {
 shadowJar {
     configurations = [project.configurations.shadowBundle]
     archiveClassifier = 'dev-shadow'
+    // 编译期接口声明不进成品：运行时由 Mod Menu 自己提供这两个类，避免同名冲突。
+    exclude 'com/terraformersmc/**'
 }
 
 remapJar {

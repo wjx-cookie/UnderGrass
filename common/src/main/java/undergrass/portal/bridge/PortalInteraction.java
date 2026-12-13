@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
+import undergrass.config.PortalConfig;
 import undergrass.portal.PortalEnd;
 import undergrass.portal.PortalPair;
 import undergrass.registry.UGRegistries;
@@ -30,11 +31,7 @@ import undergrass.registry.UGRegistries;
  * 最初口径。不写自定义包、不碰客户端渲染管线，也不改门本体的开关键行为。
  */
 public final class PortalInteraction {
-    /** 与 PortalRenderer#drawInner 的子画面范围一致。 */
-    private static final float INNER_LO = 0.36F;
-    private static final float INNER_HI = 0.64F;
-    /** 能够"够到"对门的距离上限。 */
-    private static final double MAX_REACH = 24.0D;
+    /** 子画面范围与 PortalRenderer#drawInner 共用 inner_quad_scale 配置。 */
 
     private PortalInteraction() {
     }
@@ -59,6 +56,7 @@ public final class PortalInteraction {
             return EventResult.pass(); // 门没开就看不见画面，谈不上跨门交互
         }
 
+        PortalConfig config = PortalConfig.get();
         PortalEnd end = PortalLogic.endAt(level, lower);
         PortalPair pair = PortalLogic.state().pairOf(end);
         if (pair == null) {
@@ -90,14 +88,16 @@ public final class PortalInteraction {
             return EventResult.pass(); // 视线与门面平行
         }
         double t = (plane - (alongX ? eye.x : eye.z)) / dir;
-        if (t <= 0.0D || t > MAX_REACH) {
+        if (t <= 0.0D || t > config.crossDoorReach) {
             return EventResult.pass();
         }
         Vec3 hit = eye.add(look.scale(t));
         float u = (float) (alongX ? hit.z - lower.getZ() : hit.x - lower.getX());
         float v = (float) ((hit.y - lower.getY()) / 2.0D);
 
-        boolean onInner = u >= INNER_LO && u <= INNER_HI && v >= INNER_LO && v <= INNER_HI;
+        float lo = 0.5F - config.innerQuadScale;
+        float hi = 0.5F + config.innerQuadScale;
+        boolean onInner = u >= lo && u <= hi && v >= lo && v <= hi;
         if (!onInner) {
             return EventResult.pass(); // 没点在那扇小门上，本门照常开关
         }

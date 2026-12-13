@@ -45,8 +45,6 @@ import java.util.UUID;
  */
 public final class PortalLogic {
     private static final int UPDATE_FLAGS = 3;
-    private static final int TICK_INTERVAL = 5;
-    private static final long PLAYER_BREAK_WINDOW_MILLIS = 5000L;
 
     private static final PortalState STATE = new PortalState();
     private static final Map<String, Set<Long>> FUNNELS = new HashMap<>();
@@ -187,12 +185,14 @@ public final class PortalLogic {
             loaded = true;
             syncAll(server);
         }
-        if (++tickCounter % TICK_INTERVAL != 0) {
+        PortalConfig config = PortalConfig.get();
+        if (++tickCounter % config.reconcileTicks != 0) {
             return;
         }
-        PortalConfig config = PortalConfig.get();
         reconcile(server);
-        teleportCrossers(server);
+        if (config.teleportEnabled) {
+            teleportCrossers(server);
+        }
         if (config.immersive) {
             refreshFunnels(server, config);
             immersiveWasOn = true;
@@ -208,7 +208,7 @@ public final class PortalLogic {
             liveDirty = true;
             immersiveWasOn = false;
         }
-        if (tickCounter % (TICK_INTERVAL * Math.max(1, config.snapshotRefreshTicks)) == 0) {
+        if (tickCounter % (config.reconcileTicks * Math.max(1, config.snapshotRefreshTicks)) == 0) {
             refreshSnapshots(server, config);
         }
         boolean dirty = STATE.consumeDirty();
@@ -268,9 +268,10 @@ public final class PortalLogic {
 
     private static void dropDoorItem(MinecraftServer server, ServerLevel level, PortalEnd broken) {
         ItemStack stack = new ItemStack(UGRegistries.SHRINK_DOOR_ITEM.get());
+        PortalConfig config = PortalConfig.get();
         BreakRecord record = lastPlayerBreak;
         boolean byPlayer = record != null
-                && System.currentTimeMillis() - record.millis() < PLAYER_BREAK_WINDOW_MILLIS
+                && System.currentTimeMillis() - record.millis() < config.playerBreakWindowMillis
                 && record.dim().equals(broken.dim()) && record.packed() == broken.packed();
         if (byPlayer) {
             ServerPlayer player = server.getPlayerList().getPlayer(record.uuid());
@@ -283,9 +284,9 @@ public final class PortalLogic {
             }
         }
         BlockPos at = BlockPos.of(broken.packed());
-        double x = at.getX() + 0.5D + (level.random.nextDouble() - 0.5D) * 0.8D;
+        double x = at.getX() + 0.5D + (level.random.nextDouble() - 0.5D) * config.dropSpread;
         double y = at.getY() + 0.2D;
-        double z = at.getZ() + 0.5D + (level.random.nextDouble() - 0.5D) * 0.8D;
+        double z = at.getZ() + 0.5D + (level.random.nextDouble() - 0.5D) * config.dropSpread;
         ItemEntity item = new ItemEntity(level, x, y, z, stack);
         level.addFreshEntity(item); // 爆炸 / 命令等无玩家破坏：散在被破坏方周围
     }

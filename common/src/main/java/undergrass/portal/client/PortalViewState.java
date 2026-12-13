@@ -30,6 +30,7 @@ public final class PortalViewState {
 
     public static List<View> compute(String dim, double camX, double camY, double camZ,
                                      float yaw, float pitch, int radius, int halo,
+                                     int maxDistance,
                                      List<PortalClientState.Endpoint> endpoints) {
         List<View> out = new ArrayList<>();
         int eyeX = (int) Math.floor(camX);
@@ -45,7 +46,7 @@ public final class PortalViewState {
             double dx = camX - (doorX + 0.5D);
             double dy = camY - (doorY + 1.0D);
             double dz = camZ - (doorZ + 0.5D);
-            if (dx * dx + dy * dy + dz * dz > (double) MAX_DISTANCE * MAX_DISTANCE) {
+            if (dx * dx + dy * dy + dz * dz > (double) maxDistance * maxDistance) {
                 continue;
             }
             // 背后剔除：视线单位向量（与 Entity.getLookAngle 同一约定）点乘

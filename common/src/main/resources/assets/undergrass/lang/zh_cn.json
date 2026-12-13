@@ -4,5 +4,10 @@
   "block.undergrass.shrink_door": "缩小之门",
   "block.undergrass.pollen": "花粉",
   "item.undergrass.pollen_bottle": "花粉瓶",
-  "biome.undergrass.short_grass_meadow": "短草草甸"
+  "biome.undergrass.short_grass_meadow": "短草草甸",
+  "undergrass.config.title": "UnderGrass 设置（光照项需重启生效）",
+  "undergrass.config.prev": "上一页",
+  "undergrass.config.next": "下一页",
+  "undergrass.config.reset": "恢复默认",
+  "undergrass.config.save": "保存"
 }
