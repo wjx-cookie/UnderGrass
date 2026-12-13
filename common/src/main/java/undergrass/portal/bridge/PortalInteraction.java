@@ -9,17 +9,11 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
-import net.minecraft.world.level.block.LeverBlock;
-import net.minecraft.world.level.block.NoteBlock;
-import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import undergrass.portal.PortalEnd;
 import undergrass.portal.PortalPair;
@@ -30,13 +24,10 @@ import undergrass.registry.UGRegistries;
  * 开 / 关它，就像真的伸手过去打开对面的门。
  *
  * 纯服务端：用玩家眼位 + 视线向量与背板平面求交，算出准星在门画面里的局部
- * UV。命中中央子画面 → 转发到另一维度的绑定门；命中画面其余区域 → 沿漏斗
- * 把 (u,v) 映射成对面的一条射线，把右键转给第一个「可切换状态」的方块
- * （活板门 / 栅栏门 / 拉杆 / 按钮 / 音符盒等），等于能隔着门摆弄对面东西。
- *
- * 容器菜单、实体交互不做：那需要一份远端 Level 的玩家代理或第二客户端世界，
- * 超出最终档口径；对面那侧可用「半走时」让方块实体与计划刻跑起来。
- * 不写自定义包、不碰客户端渲染管线，也不改门本体的开关键行为。
+ * UV，**只**在命中中央子画面（门里那扇对门）时转发；画面其余区域一律 pass，
+ * 本门照常开关。不做隔门摆弄对面方块、容器菜单或实体交互——那需要远端
+ * Level 的玩家代理或第二客户端世界，也超出「从门里可以打开对面的门」这条
+ * 最初口径。不写自定义包、不碰客户端渲染管线，也不改门本体的开关键行为。
  */
 public final class PortalInteraction {
     /** 与 PortalRenderer#drawInner 的子画面范围一致。 */
@@ -106,18 +97,16 @@ public final class PortalInteraction {
         float u = (float) (alongX ? hit.z - lower.getZ() : hit.x - lower.getX());
         float v = (float) ((hit.y - lower.getY()) / 2.0D);
 
-        ServerLevel farLevel = PortalLogic.levelAt(level.getServer(), pair.other(end).dim());
-        if (farLevel == null) {
-            return EventResult.pass();
-        }
-
         boolean onInner = u >= INNER_LO && u <= INNER_HI && v >= INNER_LO && v <= INNER_HI;
         if (!onInner) {
-            // 画面其余区域：隔着门摆弄对面的东西。
-            return forwardToFarBlock(farLevel, pair.other(end), player, u, v);
+            return EventResult.pass(); // 没点在那扇小门上，本门照常开关
         }
 
         PortalEnd far = pair.other(end);
+        ServerLevel farLevel = PortalLogic.levelAt(level.getServer(), far.dim());
+        if (farLevel == null) {
+            return EventResult.pass();
+        }
         BlockPos farLower = BlockPos.of(far.packed());
         BlockState farState = farLevel.getBlockState(farLower);
         if (!farState.is(UGRegistries.SHRINK_DOOR.get())) {
@@ -130,48 +119,5 @@ public final class PortalInteraction {
         level.playSound(null, lower, opening ? BlockSetType.OAK.doorOpen()
                 : BlockSetType.OAK.doorClose(), SoundSource.BLOCKS, 0.6F, 1.0F);
         return EventResult.interruptTrue();
-    }
-
-    /**
-     * (u,v) → 对面那条射线：与 PortalSnapshot.capture 的采样几何同口径
-     * （沿 far.facing 前进 depth，横向 spread 沿门右轴，rise 竖直），
-     * 找第一个有碰撞的非空气方块，只把「状态可切换」的白名单方块转过去。
-     */
-    private static EventResult forwardToFarBlock(ServerLevel farLevel, PortalEnd far,
-                                                  Player player, float u, float v) {
-        Direction facing = Direction.from3DDataValue(far.facing());
-        BlockPos farLower = BlockPos.of(far.packed());
-        int sideX = facing.getStepZ();
-        int sideZ = facing.getStepX();
-        int spread = (int) Math.round((u - 0.5D) * 16.0D);
-        int rise = (int) Math.round(v * 6.0D) - 1;
-        for (int depth = 1; depth <= 6; depth++) {
-            BlockPos at = new BlockPos(
-                    farLower.getX() + facing.getStepX() * depth + sideX * spread,
-                    farLower.getY() + rise,
-                    farLower.getZ() + facing.getStepZ() * depth + sideZ * spread);
-            BlockState state = farLevel.getBlockState(at);
-            if (state.isAir() || state.getCollisionShape(farLevel, at).isEmpty()) {
-                continue;
-            }
-            if (!isSwitchable(state)) {
-                return EventResult.pass(); // 命中了普通方块，本门照常开关
-            }
-            BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(at),
-                    facing.getOpposite(), at, false);
-            // 用原版自己的 useWithoutItem，不手写状态切换；对面的 setBlock、
-            // 音效、gameEvent、红石更新都照常发生，只是发起者是这侧的玩家。
-            state.useWithoutItem(farLevel, player, hit);
-            return EventResult.interruptTrue();
-        }
-        return EventResult.pass();
-    }
-
-    /** 只转「纯状态切换」类：不需要远端玩家代理、不会开跨维度菜单。 */
-    private static boolean isSwitchable(BlockState state) {
-        var block = state.getBlock();
-        return block instanceof DoorBlock || block instanceof TrapDoorBlock
-                || block instanceof FenceGateBlock || block instanceof LeverBlock
-                || block instanceof ButtonBlock || block instanceof NoteBlock;
     }
 }
