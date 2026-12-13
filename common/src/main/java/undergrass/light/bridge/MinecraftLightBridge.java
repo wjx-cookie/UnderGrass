@@ -44,7 +44,15 @@ public final class MinecraftLightBridge {
     }
 
     private static void onServerTick(MinecraftServer server) {
-        reconcilePlayers(server);
+        if (!LightCompat.lightingEnabled()) {
+            drainActive(); // 不兼容模组：整条链路自动关，已登记的光源一并撤销
+            return;
+        }
+        if (LightCompat.movingLightActive()) {
+            reconcilePlayers(server);
+        } else {
+            drainActive(); // 已有移动光源库接管，不再登记手持光源
+        }
         if (!LightSources.tick()) {
             return; // 批处理窗口未到
         }
@@ -112,6 +120,20 @@ public final class MinecraftLightBridge {
             LightSources.remove(entry.getValue().levelKey(), sourceId(entry.getKey()));
             return true;
         });
+    }
+
+    /** 回退时清掉手持发光物品留下的活动光源，静止时不分配任何对象。 */
+    private static void drainActive() {
+        if (ACTIVE.isEmpty()) {
+            return;
+        }
+        // 遍历 entry 拿 uuid，走和 reconcilePlayers 相同的 remove 正门，
+        // 不按格子撤，免得误伤同格其它源。
+        ACTIVE.entrySet().removeIf(entry -> {
+            LightSources.remove(entry.getValue().levelKey(), sourceId(entry.getKey()));
+            return true;
+        });
+        SEEN.clear();
     }
 
     /** 远处光源降频用：interval 由实体按距离选 1（近）或 FAR_TICK_INTERVAL（远），永不为 0。 */

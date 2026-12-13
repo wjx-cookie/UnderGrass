@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import undergrass.light.LightSources;
+import undergrass.light.bridge.LightCompat;
 import undergrass.light.bridge.MinecraftLightBridge;
 
 /**
@@ -53,8 +54,8 @@ public abstract class BlockLightEngineMixin {
     private void undergrass$maxEmission(long packed, BlockState state,
                                         CallbackInfoReturnable<Integer> cir) {
         String key = undergrass$levelKey;
-        if (key == null) {
-            return;
+        if (key == null || !LightCompat.lightingEnabled()) {
+            return; // 检测到不兼容模组：整条虚拟光表自动关
         }
         int vanilla = cir.getReturnValueI();
         if (vanilla >= 15) {
@@ -74,7 +75,7 @@ public abstract class BlockLightEngineMixin {
             at = @At("HEAD"))
     private void undergrass$replayChunk(ChunkPos pos, CallbackInfo ci) {
         String key = undergrass$levelKey;
-        if (key != null) {
+        if (key != null && LightCompat.lightingEnabled()) {
             MinecraftLightBridge.onChunkPropagate(key, pos);
         }
     }

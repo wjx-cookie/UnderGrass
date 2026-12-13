@@ -59,6 +59,7 @@ public final class PortalLogic {
     private static int tickCounter;
     private static boolean loaded;
     private static boolean liveDirty;
+    private static boolean immersiveWasOn;
 
     private record BreakRecord(UUID uuid, long millis, String dim, long packed) {
     }
@@ -194,6 +195,18 @@ public final class PortalLogic {
         teleportCrossers(server);
         if (config.immersive) {
             refreshFunnels(server, config);
+            immersiveWasOn = true;
+        } else if (immersiveWasOn) {
+            // 主开关关掉：票必须立刻整批撤干净，否则 ACTIVE 里还记着已过期的票，
+            // 重新打开时 sync 会误以为集合没变而不再续期。
+            for (ServerLevel level : server.getAllLevels()) {
+                PortalTickets.sync(level, level.dimension().toString(), Set.of(), config.halfTick);
+            }
+            FUNNELS.clear();
+            RETENTION.clear();
+            LIVE_FRAMES.clear();
+            liveDirty = true;
+            immersiveWasOn = false;
         }
         if (tickCounter % (TICK_INTERVAL * Math.max(1, config.snapshotRefreshTicks)) == 0) {
             refreshSnapshots(server, config);

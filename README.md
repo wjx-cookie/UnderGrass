@@ -114,10 +114,15 @@ compiles Java.
 - **Retention window**: the funnel set is not rebuilt from scratch — a hit just
   refreshes its expiry, and only chunks that have not been needed for
   `funnel_hold_ticks` leave the set. The client view set has a matching
-  `VIEW_HOLD_MILLIS` hold and the frame upload is content-hashed, so turning
-  your head or shuffling near the door is a cache hit with near-zero cost;
-  `Frustum.isVisible` still filters at draw time so a briefly stale set cannot
-  draw a door behind you.
+  `VIEW_HOLD_MILLIS` hold, the frame upload is keyed by content hash + size
+  (a fresh sync packet alone does **not** re-upload), and the client cache
+  version only advances when endpoints or switches change — a live-frame
+  refresh does not blow the view hold. Turning your head or shuffling near the
+  door is a cache hit with near-zero cost; `Frustum.isVisible` still filters at
+  draw time so a briefly stale set cannot draw a door behind you. Stale
+  textures for unbound doors are pruned on every cache replacement. Turning
+  `immersive` off drains the whole ticket batch immediately, so switching it
+  back on cannot reuse expired tickets.
 - **Optional half-tick** (`half_tick=true`): the far-side ticket radius goes from
   0 (full chunk, level 33) to 1 (block-ticking, level 32), so block entities and
   scheduled block ticks run there while entities still do not tick. Changing the
@@ -127,9 +132,10 @@ compiles Java.
   and block entities do not tick — mobs freeze, grass does not grow, the sky does
   not advance. Tickets are diffed every 5 ticks against the view funnel.
 - **View culling**: a narrow funnel from the player's eye through the 2×1 door
-  decides which chunks are ticketed and which would be drawn; the halo covers
-  edge gaps when looking at an angle. Camera movement, turning and funnel
-  changes are the dirty markers.
+  decides which chunks are ticketed and which would be drawn; `load_radius`,
+  `halo` and the spread are all in **chunks** (the funnel folds block
+  coordinates before stepping), and the halo covers edge gaps when looking at
+  an angle. Camera movement, turning and funnel changes are the dirty markers.
 - **Per-door last-captured picture**: each of the two doors stores one small
   RGBA frame of the opposite side, captured on first bind and overwritten when
   the player walks through it (the last view when leaving). It travels in a
@@ -238,11 +244,29 @@ dynamic-light library — the vanilla block light engine does all the work.
   design below.
 
 Level identity is captured from `LightChunkGetter#getLevel()` in the mixin, so
-no private engine fields are referenced. **Not compatible** with Starlight /
-Phosphor-style engine replacements, other dynamic-light mods, or libraries
-that change nibble width (with `required: true` this is a startup crash, not a
-soft failure). Light-thread/main-thread desync, chunk-edge seams and a
-one-frame stale client mesh can be mitigated but not eliminated.
+no private engine fields are referenced.
+
+**Compatibility fallback (config-driven, no new dependencies).** Mod presence is
+checked once at startup through Architectury's platform API; the result is a
+three-state switch, reported once in the log:
+
+- `ACTIVE` — nothing conflicting; we own the held-item moving light.
+- `DELEGATED` — a moving-light library (e.g. `lambdynlights`) is installed, so
+  it takes over: we stop registering held-item sources entirely, while the
+  virtual light table and its single `checkBlock` front door stay available for
+  the future pollen sprite (an empty table changes no vanilla behaviour).
+- `DISABLED` — an incompatible engine replacement / mod (Starlight, Phosphor,
+  or anything in the configurable list) is present: the whole pipeline shuts
+  down. Both mixin injections short-circuit, the table is not ticked or
+  flushed, no `checkBlock` runs, and already-registered sources are drained.
+  Mixin injections use `defaultRequire: 0` so a replaced light engine can no
+  longer crash startup; the runtime switch does the rest.
+
+`config/undergrass-light.properties` (self-read, no config library) carries
+`mode` (`auto` / `off` / `force`) plus the editable `incompatible_mods` and
+`dynamic_light_mods` id lists — new mods can be added without recompiling.
+Light-thread/main-thread desync, chunk-edge seams and a one-frame stale client
+mesh can be mitigated but not eliminated.
 
 **CI only proves this compiles**: mixin application, refmap remapping and the
 B-value change need a local `runClient` pass on each loader.
@@ -446,11 +470,11 @@ will be licensed separately.
 
 **当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。门内看见另一边与**透过门交互都已做**：服务端用「眼位 + 视线向量 × 背板平面」求交算出准星在画面里的局部 UV，**只**在对准画面里那扇小门时转发到另一维度的绑定门、开／关它（原版 `DoorBlock.setOpen`，本侧补音效）；画面其余区域一律放行，本门照常开关。「隔门摆弄对面方块」的通用转发试过并撤掉了，容器菜单与实体交互也不做（需要远端 Level 的玩家代理或第二客户端世界）。纯服务端射线判定，不写自定义包、不碰渲染管线。
 
-**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。每帧画面现在带**拍摄时的 yaw/pitch**，采样也有深度视差，小门里的视角按「当前相机 − 拍摄位姿」再校正一次 UV——**之前是固定 UV 死图，视角不对，这轮改对了近似**。诚实边界：它仍是一张合成的低分辨率冻结帧，不是真的把第二个世界渲一遍，所以是近似正确而非物理精确。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级），光照齐全但实体与方块实体不 tick；票按漏斗**差量增删 + 滞留**：`funnel_hold_ticks`（默认 200）内命中只续期、不增删，只有长时间没再被需要的区块才退出；客户端视图集有对应的 `VIEW_HOLD_MILLIS` 滞留、帧上传按内容哈希，转头／小幅走动都是命中缓存、几乎零开销，绘制时 `Frustum.isVisible` 仍兜底所以短暂复用旧集合不会画出身后的门。**可选的半走时**（`half_tick=true`）：对面票半径从 0（33 级）升到 1（32 级，block-ticking），方块实体与计划刻能跑、实体仍不 tick；切换该选项会先按旧半径整批撤干净再按新半径加。这是独立的性能／玩法选项，不再挂任何交互兜底的名义。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
+**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。每帧画面现在带**拍摄时的 yaw/pitch**，采样也有深度视差，小门里的视角按「当前相机 − 拍摄位姿」再校正一次 UV——**之前是固定 UV 死图，视角不对，这轮改对了近似**。诚实边界：它仍是一张合成的低分辨率冻结帧，不是真的把第二个世界渲一遍，所以是近似正确而非物理精确。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级；漏斗先把方块坐标折成区块再走，`load_radius`／`halo`／横向张开一律以**区块**为单位），光照齐全但实体与方块实体不 tick；票按漏斗**差量增删 + 滞留**：`funnel_hold_ticks`（默认 200）内命中只续期、不增删，只有长时间没再被需要的区块才退出；客户端视图集有对应的 `VIEW_HOLD_MILLIS` 滞留；帧上传按**内容哈希 + 尺寸**判定（同步包再来一次本身不重传），客户端缓存版本只在端点／开关变化时才升，实时帧刷新不会冲掉视图滞留——转头／小幅走动都是命中缓存、几乎零开销，绘制时 `Frustum.isVisible` 仍兜底所以短暂复用旧集合不会画出身后的门。整包替换时会顺手清掉已解绑门的纹理；关掉 `immersive` 会立刻整批撤票，再打开不会复用已过期的票。**可选的半走时**（`half_tick=true`）：对面票半径从 0（33 级）升到 1（32 级，block-ticking），方块实体与计划刻能跑、实体仍不 tick；切换该选项会先按旧半径整批撤干净再按新半径加。这是独立的性能／玩法选项，不再挂任何交互兜底的名义。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
-**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
+**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。**兼容回退（零新增依赖）**：启动时用 Architectury 平台 API 检测一次模组列表，结果三态并在日志打一行——`ACTIVE`（自己管手持发光物品光源）／`DELEGATED`（装了 `lambdynlights` 之类移动光源库，让它接管：我们完全不登记手持光源，虚拟光表与唯一正门仍留着给将来的花粉精灵用，空表不改变原版行为）／`DISABLED`（检测到 Starlight/Phosphor 类引擎替换或名单内不兼容模组：整条链路自动关，两处 mixin 注入短路、表不 tick 不 flush、不 checkBlock、已登记光源全撤销）。mixin 注入改 `defaultRequire: 0`，引擎被替换不再启动崩溃；`config/undergrass-light.properties` 自读、不引配置库，可配 `mode`（auto/off/force）与 `incompatible_mods`／`dynamic_light_mods` 两个可编辑名单，加新模组不用重新编译。编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**第一个群系「短草草甸」`undergrass:short_grass_meadow` 已做进去**，维度固定群系源从 `minecraft:the_void` 换成它，中英语言键齐。命名按原版构词（具体植被方块名 + 标准地貌词，对齐「向日葵平原」「樱花林」），不是诗意名。群系的气候、雕刻、降水、刷怪**跟原版平原差不多**：`downfall=0.4`／`temperature=0.8`／`has_precipitation=true`、三条原版 air carver、以及平原那整套 creature／monster／ambient／underground_water_creature 刷怪表；**天空不改色（用原版）**——effects 里只留原版洞穴氛围音，不写 `sky_color`／`fog_color`／`water_color`／`water_fog_color`，颜色全交给原版默认（按温度算）。植被只有两张自家 id 的草贴片、以原版放置配置为底：`undergrass:short_grass_patch`＝`minecraft:patch_grass_plain`（`minecraft:patch_grass`、noise-threshold count **16/9**、`WORLD_SURFACE_WG`），`undergrass:tall_grass_patch`＝`minecraft:patch_tall_grass`（`rarity_filter` chance **3**、`MOTION_BLOCKING`）。两者都从原版平原／草甸值（10/5、chance 5）**上调**，让**大量原版短草 + 原版两格高草**看得出来，但仍低于热带草原 `count=20` 的糊满式、保留噪声起伏，不是一整片草毯。**不要花**（不列 `flower_plains`／`flower_meadow`），也不生成树、矿石或其它地物。**我们的小型草（树）先不做**，巨型草群系也留到后面。可用 `/execute in` 测试。
 

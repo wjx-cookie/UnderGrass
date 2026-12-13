@@ -1,6 +1,7 @@
 package undergrass;
 
 import dev.architectury.event.events.common.InteractionEvent;
+import undergrass.light.bridge.LightCompat;
 import undergrass.light.bridge.MinecraftLightBridge;
 import undergrass.pollen.PollenBottling;
 import undergrass.pollen.PollenPunch;
@@ -14,6 +15,7 @@ public final class UnderGrass {
     }
 
     public static void init() {
+        LightCompat.init(); // 模组列表已就绪，先定光照回退状态再挂任何 tick / mixin 消费者
         UGRegistries.init();
         MinecraftLightBridge.init();
         PortalLogic.init();

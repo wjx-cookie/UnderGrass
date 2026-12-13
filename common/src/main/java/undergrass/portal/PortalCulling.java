@@ -28,7 +28,11 @@ public final class PortalCulling {
     }
 
     /**
-     * 漏斗覆盖的区块集合。facing 为门板朝向序号（Direction.get3DData() 的 2D 顺序）：
+     * 漏斗覆盖的区块集合。入参仍是方块坐标（与桥接层的 BlockPos 一致），
+     * 内部先折成区块坐标再走：radius / halo / spread 一律以**区块**为单位，
+     * 否则 load_radius=2 只覆盖门旁 2 格、折 >>4 后几乎永远落在同一个区块。
+     *
+     * facing 为门板朝向序号（Direction.get3DData() 的 2D 顺序）：
      * 0=DOWN 1=UP 2=NORTH 3=SOUTH 4=WEST 5=EAST；本门只用 2~5。
      * 从玩家侧向门、再穿过门半径内，横向随距离线性张开；halo 是边缘余量，
      * 防止贴门斜看时门框边缘露出空洞。
@@ -48,16 +52,16 @@ public final class PortalCulling {
         };
         int sideX = stepZ;
         int sideZ = stepX;
-        int dist = Math.abs((eyeX - doorX) * stepX + (eyeZ - doorZ) * stepZ);
+        int doorCX = doorX >> 4;
+        int doorCZ = doorZ >> 4;
+        int dist = Math.abs(((eyeX >> 4) - doorCX) * stepX + ((eyeZ >> 4) - doorCZ) * stepZ);
         int reach = radius + halo;
         for (int d = -Math.min(dist, radius); d <= reach; d++) {
             int spread = halo + Math.max(0, d) / 2;
-            int cx = doorX + d * stepX;
-            int cz = doorZ + d * stepZ;
+            int cx = doorCX + d * stepX;
+            int cz = doorCZ + d * stepZ;
             for (int s = -spread; s <= spread; s++) {
-                int bx = cx + s * sideX;
-                int bz = cz + s * sideZ;
-                out.add(chunkKey(bx >> 4, bz >> 4));
+                out.add(chunkKey(cx + s * sideX, cz + s * sideZ));
             }
         }
         return out;

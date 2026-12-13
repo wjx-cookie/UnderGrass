@@ -97,7 +97,7 @@ public final class PortalRenderer {
                 continue;
             }
             ResourceLocation live = PortalTextureBank.textureFor(view.endKey(),
-                    PortalClientState.liveFor(view.endKey()), width, height, version);
+                    PortalClientState.liveFor(view.endKey()), width, height);
             if (live == null) {
                 continue; // 没有实时帧：保留木板墙，不画窗口
             }
@@ -109,7 +109,7 @@ public final class PortalRenderer {
             if (PortalClientState.doorInDoorSnapshots()) {
                 ResourceLocation history = PortalTextureBank.textureFor(
                         "history:" + view.otherKey(), PortalClientState.historyFor(view.otherKey()),
-                        width, height, version);
+                        width, height);
                 if (history != null) {
                     // 小门是更深的一层：视差只取主窗口的一部分，再叠加
                     // 「当前相机 − 拍摄位姿」的差，把历史帧拉回当前视角。

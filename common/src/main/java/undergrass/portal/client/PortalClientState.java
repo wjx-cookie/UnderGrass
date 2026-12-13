@@ -3,8 +3,10 @@ package undergrass.portal.client;
 import undergrass.portal.net.PortalSyncPayload;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -37,6 +39,11 @@ public final class PortalClientState {
     }
 
     public static void accept(PortalSyncPayload payload) {
+        boolean wasImmersive = immersive;
+        boolean wasSnapshots = doorInDoorSnapshots;
+        int wasWidth = width;
+        int wasHeight = height;
+        List<Endpoint> before = endpoints;
         immersive = payload.immersive();
         doorInDoorSnapshots = payload.doorInDoorSnapshots();
         width = payload.width();
@@ -47,32 +54,52 @@ public final class PortalClientState {
         HISTORY_POSE.clear();
         LIVE_POSE.clear();
         List<Endpoint> list = new ArrayList<>();
+        Set<String> textureKeys = new HashSet<>();
+        int frameBytes = width * height * 4;
+        // 上限跟着包内尺寸算，不读客户端本地 config（专用服下两份配置可能不同）。
+        int maxBytes = frameBytes + 16;
         for (PortalSyncPayload.PairData pair : payload.pairs()) {
             String a = pair.aKey();
             String b = pair.bKey();
             list.add(new Endpoint(a, b, dimOf(a), packedOf(a), facingOf(a)));
             list.add(new Endpoint(b, a, dimOf(b), packedOf(b), facingOf(b)));
-            if (pair.aSnapshot().length > 0) {
+            // 坏帧 / 改了快照尺寸后的旧帧直接忽略，回退木板墙，不让纹理写越界。
+            if (valid(pair.aSnapshot(), frameBytes, maxBytes)) {
                 HISTORY.put(a, pair.aSnapshot());
                 TIMES.put(a, pair.aTime());
                 HISTORY_POSE.put(a, new float[]{pair.aYaw(), pair.aPitch()});
             }
-            if (pair.bSnapshot().length > 0) {
+            if (valid(pair.bSnapshot(), frameBytes, maxBytes)) {
                 HISTORY.put(b, pair.bSnapshot());
                 TIMES.put(b, pair.bTime());
                 HISTORY_POSE.put(b, new float[]{pair.bYaw(), pair.bPitch()});
             }
-            if (pair.aLive().length > 0) {
+            if (valid(pair.aLive(), frameBytes, maxBytes)) {
                 LIVE.put(a, pair.aLive());
                 LIVE_POSE.put(a, new float[]{pair.aLiveYaw(), pair.aLivePitch()});
             }
-            if (pair.bLive().length > 0) {
+            if (valid(pair.bLive(), frameBytes, maxBytes)) {
                 LIVE.put(b, pair.bLive());
                 LIVE_POSE.put(b, new float[]{pair.bLiveYaw(), pair.bLivePitch()});
             }
+            textureKeys.add(a);
+            textureKeys.add(b);
+            textureKeys.add("history:" + a);
+            textureKeys.add("history:" + b);
         }
-        endpoints = List.copyOf(list);
-        VERSION.incrementAndGet();
+        List<Endpoint> after = List.copyOf(list);
+        endpoints = after;
+        PortalTextureBank.prune(textureKeys);
+        // 视图集只依赖端点与开关：实时帧内容刷新不升版本，别把绘制时的视线
+        // 剔除滞留窗口白白冲掉。纹理上传则由内容哈希单独兜住。
+        if (wasImmersive != immersive || wasSnapshots != doorInDoorSnapshots
+                || wasWidth != width || wasHeight != height || !before.equals(after)) {
+            VERSION.incrementAndGet();
+        }
+    }
+
+    private static boolean valid(byte[] frame, int frameBytes, int maxBytes) {
+        return frame.length == frameBytes && frameBytes <= maxBytes;
     }
 
     /** 门中门用：没有历史快照时返回 null，由渲染层回退。 */
