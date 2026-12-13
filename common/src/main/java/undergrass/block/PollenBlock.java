@@ -53,7 +53,7 @@ public final class PollenBlock extends FallingBlock implements EntityBlock {
     @Override
     public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float fallDistance) {
         super.fallOn(level, state, pos, entity, fallDistance);
-        PollenDustFx.burst(level, pos, 8, 0.28D, 0.55D);
+        PollenDustFx.burst(level, pos, PollenDustFx.Mode.STEP);
     }
 
     /** 在花粉块上走动/跳跃时偶发零星尘埃。 */
@@ -61,7 +61,7 @@ public final class PollenBlock extends FallingBlock implements EntityBlock {
     public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
         super.stepOn(level, pos, state, entity);
         if (level.random.nextInt(8) == 0) {
-            PollenDustFx.burst(level, pos, 2, 0.25D, 0.50D);
+            PollenDustFx.burst(level, pos, PollenDustFx.Mode.STEP, 2);
         }
     }
 

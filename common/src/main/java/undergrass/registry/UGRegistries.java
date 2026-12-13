@@ -75,9 +75,18 @@ public final class UGRegistries {
     public static final RegistrySupplier<SimpleParticleType> SHRINK_SPORE =
             PARTICLE_TYPES.register("shrink_spore", () -> new SimpleParticleType(false) {});
 
-    /** 花粉方块周围与扬起时的花粉尘埃。 */
+    /**
+     * 花粉尘埃：四种场合各一个粒子类型，共用同一张 pollen_dust 贴图，
+     * 客户端按场合给不同运动参数（见 PollenDustFx.Mode）。
+     */
     public static final RegistrySupplier<SimpleParticleType> POLLEN_DUST =
             PARTICLE_TYPES.register("pollen_dust", () -> new SimpleParticleType(false) {});
+    public static final RegistrySupplier<SimpleParticleType> POLLEN_DUST_BOTTLE =
+            PARTICLE_TYPES.register("pollen_dust_bottle", () -> new SimpleParticleType(false) {});
+    public static final RegistrySupplier<SimpleParticleType> POLLEN_DUST_POUR =
+            PARTICLE_TYPES.register("pollen_dust_pour", () -> new SimpleParticleType(false) {});
+    public static final RegistrySupplier<SimpleParticleType> POLLEN_DUST_STEP =
+            PARTICLE_TYPES.register("pollen_dust_step", () -> new SimpleParticleType(false) {});
 
     public static void init() {
         BLOCKS.register();

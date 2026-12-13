@@ -36,7 +36,7 @@ public final class PollenPunch {
         if (level.getBlockEntity(pos) instanceof PollenBlockEntity pollen) {
             PollenRelease.releaseAll(level, pos, pollen);
         }
-        PollenDustFx.burst(level, pos, 16, 0.35D, 0.4D); // 破坏
+        PollenDustFx.burst(level, pos, PollenDustFx.Mode.BREAK); // 破坏
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         return EventResult.interruptTrue();
     }

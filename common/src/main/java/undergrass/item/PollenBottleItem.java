@@ -49,7 +49,7 @@ public final class PollenBottleItem extends Item {
             pollen.loadFrom(data.copyTag());
         }
 
-        undergrass.pollen.PollenDustFx.burst(level, target, 10, 0.30D, 0.35D); // 放下
+        undergrass.pollen.PollenDustFx.burst(level, target, undergrass.pollen.PollenDustFx.Mode.POUR); // 放下
 
         if (player != null && !player.getAbilities().instabuild) {
             player.setItemInHand(context.getHand(), new ItemStack(Items.GLASS_BOTTLE));

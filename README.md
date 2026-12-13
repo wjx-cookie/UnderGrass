@@ -74,13 +74,20 @@ the entrance to the dimension. The entrance is still undecided.
   while ones outside are left alone. The pollen sprite entity itself is **not
   implemented yet** — the release path is in place for when it lands.
 - `undergrass:pollen_dust` is a dust particle with an **8×8 sprite holding a
-  single near-white mote** — an irregular slanted grain with a bright core and
-  fading edges, not a solid square, and with no grey in its palette. Vanilla
-  particle textures are 8×8 too. Multiple motes come from spawning multiple
-  particle instances, never from drawing several into one texture. It is **not
-  an ambient drift**: it puffs up on the pollen block in exactly four cases —
-  when the pollen is removed (empty-hand left-click), bottled, poured back out,
-  or landed on / jumped on by an entity.
+  single honey-yellow mote** — an irregular grain with a bright core and a
+  deeper yellow rim, not a solid square. Vanilla particle textures are 8×8 too.
+  Multiple motes come from spawning multiple particle instances, never from
+  drawing several into one texture. It is **not an ambient drift**: it puffs up
+  on the pollen block in exactly four cases, and each case has its own particle
+  type and motion profile (all four share the one sprite):
+  - **removed** (empty-hand left-click): 16, widest burst, longest drift, lightest gravity
+  - **bottled**: 10, tight upward pull, almost no sideways drift, short-lived
+  - **poured back out**: 10, starts high and settles downward (negative lift), heavier gravity
+  - **landed on / jumped on**: 8 on landing, 2 on an occasional step; a low flat
+    puff with the strongest sideways drift that fades fastest
+
+  All four use a short lift, low-frequency damped sideways drift, a very slow
+  fall and a shrink-out, but with per-case speed, gravity, lifetime and drift.
 - The pollen bottle is listed in the Building Blocks creative tab; the pollen
   block has no item form.
 
@@ -187,7 +194,7 @@ will be licensed separately.
 
 **当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；门按原版门惯例只有下半格掉落自身，无合成配方。**门不传送，也不是维度入口**，入口方式待定。
 
-**花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**近白不规则斜粒**：亮核 + 渐隐边缘，不是实心方块、不黄不灰；原版粒子贴图也是 8×8。多颗靠生成多个实例；**不做常驻飘尘**，只在花粉方块上四种场合扬起：空手左键破坏消失、玻璃瓶装走、花粉瓶倒出放下、实体落上/在上面跳）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
+**花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
 
