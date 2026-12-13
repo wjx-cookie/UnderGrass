@@ -9,5 +9,7 @@
   "undergrass.config.prev": "Prev",
   "undergrass.config.next": "Next",
   "undergrass.config.reset": "Defaults",
-  "undergrass.config.save": "Save"
+  "undergrass.config.save": "Save",
+  "entity.undergrass.pollen_sprite": "Pollen Sprite",
+  "item.undergrass.pollen_sprite_bottle": "Bottled Pollen Sprite"
 }

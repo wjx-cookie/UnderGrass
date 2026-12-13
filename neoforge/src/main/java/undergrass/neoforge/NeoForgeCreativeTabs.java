@@ -18,6 +18,7 @@ public final class NeoForgeCreativeTabs {
         if (event.getTabKey() == CreativeModeTabs.BUILDING_BLOCKS) {
             event.accept(UGRegistries.SHRINK_DOOR_ITEM.get());
             event.accept(UGRegistries.POLLEN_BOTTLE.get());
+            event.accept(UGRegistries.POLLEN_SPRITE_BOTTLE.get());
         }
     }
 }

@@ -69,6 +69,11 @@ public final class LuminousItems {
 
     private static int compute(Item item) {
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+        // 非方块物品例外：瓶装花粉精灵，发光 10（不照亮环境的全身自发光是另一层）
+        if ("undergrass".equals(id.getNamespace())
+                && "pollen_sprite_bottle".equals(id.getPath())) {
+            return 10;
+        }
         if ("minecraft".equals(id.getNamespace())) {
             String path = id.getPath();
             Integer special = ITEM_LIGHT.get(path);

@@ -5,6 +5,8 @@ import dev.architectury.registry.registries.RegistrySupplier;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -18,7 +20,9 @@ import undergrass.block.ShrinkGrassBlock;
 import undergrass.block.PollenBlock;
 import undergrass.blockentity.PollenBlockEntity;
 import undergrass.blockentity.ShrinkGrassBlockEntity;
+import undergrass.entity.PollenSprite;
 import undergrass.item.PollenBottleItem;
+import undergrass.item.PollenSpriteBottleItem;
 
 public final class UGRegistries {
     private UGRegistries() {
@@ -32,6 +36,8 @@ public final class UGRegistries {
             DeferredRegister.create(ExampleMod.MOD_ID, Registries.BLOCK_ENTITY_TYPE);
     public static final DeferredRegister<ParticleType<?>> PARTICLE_TYPES =
             DeferredRegister.create(ExampleMod.MOD_ID, Registries.PARTICLE_TYPE);
+    public static final DeferredRegister<EntityType<?>> ENTITY_TYPES =
+            DeferredRegister.create(ExampleMod.MOD_ID, Registries.ENTITY_TYPE);
 
     // 只在玩家点过的那一株上出现，带方块实体用于持久化计数。
     public static final RegistrySupplier<ShrinkGrassBlock> SHRINK_GRASS = BLOCKS.register("shrink_grass",
@@ -88,10 +94,23 @@ public final class UGRegistries {
     public static final RegistrySupplier<SimpleParticleType> POLLEN_DUST_STEP =
             PARTICLE_TYPES.register("pollen_dust_step", () -> new SimpleParticleType(false) {});
 
+    // 花粉精灵实体：小体型飞行生物，行为契约见 README。模型/贴图独立复制自悦灵外观。
+    public static final RegistrySupplier<EntityType<PollenSprite>> POLLEN_SPRITE =
+            ENTITY_TYPES.register("pollen_sprite", () -> EntityType.Builder
+                    .of(PollenSprite::new, MobCategory.AMBIENT)
+                    .sized(0.35F, 0.6F)
+                    .build("pollen_sprite"));
+
+    /** 瓶装花粉精灵：驯服精灵才能直接装，发光 10（手持光表例外档）。 */
+    public static final RegistrySupplier<PollenSpriteBottleItem> POLLEN_SPRITE_BOTTLE =
+            ITEMS.register("pollen_sprite_bottle",
+                    () -> new PollenSpriteBottleItem(new Item.Properties()));
+
     public static void init() {
         BLOCKS.register();
         ITEMS.register();
         BLOCK_ENTITIES.register();
         PARTICLE_TYPES.register();
+        ENTITY_TYPES.register();
     }
 }

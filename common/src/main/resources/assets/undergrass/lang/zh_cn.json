@@ -9,5 +9,7 @@
   "undergrass.config.prev": "上一页",
   "undergrass.config.next": "下一页",
   "undergrass.config.reset": "恢复默认",
-  "undergrass.config.save": "保存"
+  "undergrass.config.save": "保存",
+  "entity.undergrass.pollen_sprite": "花粉精灵",
+  "item.undergrass.pollen_sprite_bottle": "瓶装花粉精灵"
 }

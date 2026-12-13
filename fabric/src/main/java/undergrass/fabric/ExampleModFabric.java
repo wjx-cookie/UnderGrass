@@ -29,6 +29,7 @@ public final class ExampleModFabric implements ModInitializer {
                 .register(entries -> {
                     entries.accept(UGRegistries.SHRINK_DOOR_ITEM.get());
                     entries.accept(UGRegistries.POLLEN_BOTTLE.get());
+                    entries.accept(UGRegistries.POLLEN_SPRITE_BOTTLE.get());
                 });
     }
 }
