@@ -24,13 +24,8 @@ import undergrass.light.bridge.MinecraftLightBridge;
  * 客户端应完全依赖服务端同步包。
  */
 @Mixin(BlockLightEngine.class)
-public abstract class BlockLightEngineMixin implements LevelKeyDuck {
+public abstract class BlockLightEngineMixin {
     private volatile String undergrass$levelKey;
-
-    @Override
-    public String undergrass$levelKey() {
-        return undergrass$levelKey;
-    }
 
     @Inject(method = "<init>(Lnet/minecraft/world/level/chunk/LightChunkGetter;)V",
             at = @At("TAIL"))

@@ -33,7 +33,6 @@ public final class LuminousItems {
             Map.entry("spectral_arrow", 8),
             Map.entry("prismarine_crystals", 6),
             Map.entry("magma_cream", 6),
-            Map.entry("sculk_catalyst", 6),
             Map.entry("eye_of_ender", 1)
     );
 

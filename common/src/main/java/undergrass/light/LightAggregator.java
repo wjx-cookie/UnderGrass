@@ -28,6 +28,11 @@ public final class LightAggregator {
         this.minSources = minSources;
     }
 
+    /** 维度卸载时清掉该 Level 的迟滞状态，避免重新进入时拿陈旧 lastOutput 比对。 */
+    public void dropLevel(String levelKey) {
+        states.remove(levelKey);
+    }
+
     public List<CellChange> reconcile(String levelKey, List<LightCell> cells) {
         State st = states.computeIfAbsent(levelKey, k -> new State());
         Map<Long, LightCell> byPacked = new HashMap<>();

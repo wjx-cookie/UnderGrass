@@ -43,6 +43,7 @@ public final class LightSources {
 
     public static void dropLevel(String levelKey) {
         LEDGER.dropLevel(levelKey);
+        AGGREGATOR.dropLevel(levelKey);
         TABLE.dropLevel(levelKey);
     }
 

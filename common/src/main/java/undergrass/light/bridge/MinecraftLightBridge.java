@@ -113,6 +113,14 @@ public final class MinecraftLightBridge {
         return tickCounter % Math.max(1, interval) == 0;
     }
 
+    /**
+     * 预留给花粉精灵的水下熄灭入口：返回当前有效等级，0 表示应调 LightSources.remove。
+     * 配合 levelKeyOf / shouldTickSource 即可直接使用这套光照链路，无需改链路本身。
+     */
+    public static int waterSensitiveLevel(Level level, BlockPos pos, int baseLevel) {
+        return LightConditions.effectiveLevel(level, pos, baseLevel, true);
+    }
+
     public static String levelKeyOf(Level level) {
         return level.dimension().toString();
     }

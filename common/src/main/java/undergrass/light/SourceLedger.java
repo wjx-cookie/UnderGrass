@@ -61,6 +61,11 @@ public final class SourceLedger {
         }
         Map<Long, Agg> agg = new HashMap<>();
         for (Entry e : t.values()) {
+            // 条件不发光（如水下熄灭）应走 remove，而不是 register(level=0)；
+            // 这里再兜一层，避免误传 0 的源占格、拉高 sources 计数、干扰聚合阈值
+            if (e.level() <= 0) {
+                continue;
+            }
             Agg a = agg.computeIfAbsent(e.packed(), k -> new Agg(e.x(), e.y(), e.z()));
             a.level = Math.max(a.level, e.level());
             a.sources++;
