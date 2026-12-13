@@ -107,10 +107,15 @@ public final class PortalLogic {
         }
     }
 
-    private static PortalEnd endOf(ServerLevel level, BlockPos lower) {
+    /** 供跨门交互等同一维度的逻辑复用：从已确认是门的方块状态取端点。 */
+    public static PortalEnd endAt(ServerLevel level, BlockPos lower) {
         BlockState state = level.getBlockState(lower);
         return new PortalEnd(level.dimension().toString(), lower.asLong(),
                 state.getValue(BlockStateProperties.HORIZONTAL_FACING).get3DDataValue());
+    }
+
+    private static PortalEnd endOf(ServerLevel level, BlockPos lower) {
+        return endAt(level, lower);
     }
 
     private static ServerLevel otherLevel(MinecraftServer server, ResourceKey<Level> here) {
@@ -398,6 +403,11 @@ public final class PortalLogic {
             }
         }
         return false;
+    }
+
+    /** 供跨门交互按绑定端点的维度 id 取 ServerLevel。 */
+    public static ServerLevel levelAt(MinecraftServer server, String dim) {
+        return levelOf(server, dim);
     }
 
     private static ServerLevel levelOf(MinecraftServer server, String dim) {

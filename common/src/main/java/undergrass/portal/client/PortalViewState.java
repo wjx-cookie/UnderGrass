@@ -8,8 +8,9 @@ import java.util.Set;
 
 /**
  * 绘制时的视线剔除，纯逻辑（只吃 double / int / 字符串，不碰 MC 客户端类）。
- * 从客户端同步缓存里拿到当前维度的所有门端点，按「视锥 + 距离 + 漏斗」收窄
- * 成这一帧真正要画的门；渲染器再把方块 AABB 交给原版 Frustum 做最后一道。
+ * 从客户端同步缓存里拿到当前维度的所有门端点，按「背后剔除 + 距离 + 漏斗
+ * + 单侧通行」收窄成这一帧真正要画的门；渲染器再把方块 AABB 交给原版
+ * Frustum 做最后一道（它是真正的视锥剔除，背后的 quad 本来就进不了批次）。
  *
  * 2×1 门、四朝向、A↔B 唯一绑定，所以没有任意形状框架匹配、没有缩放旋转，
  * 也不做递归层规划——最终档只有一层实时窗口 + 门里那扇门的历史帧。
@@ -43,6 +44,17 @@ public final class PortalViewState {
             double dy = camY - (doorY + 1.0D);
             double dz = camZ - (doorZ + 0.5D);
             if (dx * dx + dy * dy + dz * dz > (double) MAX_DISTANCE * MAX_DISTANCE) {
+                continue;
+            }
+            // 背后剔除：视线单位向量（与 Entity.getLookAngle 同一约定）点乘
+            // 「玩家→门中心」，<=0 说明门在身后或正好侧后方，直接不进候选集。
+            // 相机脏标记已包含转头（yaw/pitch 变化），所以转身会立刻重算。
+            double yr = Math.toRadians(yaw);
+            double pr = Math.toRadians(pitch);
+            double lx = -Math.sin(yr) * Math.cos(pr);
+            double ly = -Math.sin(pr);
+            double lz = Math.cos(yr) * Math.cos(pr);
+            if (lx * -dx + ly * -dy + lz * -dz <= 0.0D) {
                 continue;
             }
             // 单侧通行：背板在 facing 所指那一侧，玩家站在那侧只看得见木板墙，

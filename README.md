@@ -60,8 +60,11 @@ the world save. Breaking either door removes the other and drops the door item
 **at the breaking player's feet**; with no player involved (explosion, command,
 chunk unload) it scatters around the broken side. Opening a door never teleports
 by itself — stepping into the open door cell does, so the player keeps the choice
-of whether to go. Cross-door interaction (e.g. opening the far door) is not in
-yet; see the immersive-view section below for the see-through layer.
+of whether to go. Through the door you can see the other side **and interact with
+it**: aiming at the small door shown inside the window and right-clicking opens
+(or closes) the bound door in the other dimension — a server-side ray/plane test
+forwards the interaction, no client pipeline changes. See the immersive-view
+section below.
 
 ### Immersive view
 
@@ -71,9 +74,12 @@ in place; it still needs a local `runClient` pass on each loader, since CI only
 compiles Java.
 
 - **Draw-time culling**: candidates come from the synced endpoint list, narrowed
-  by distance, the view funnel and finally vanilla `Frustum`. The camera dirty
-  marker (cell change / turning) decides whether to recompute; standing still
-  reuses the cached visible set.
+  by an explicit **behind-the-player dot-product test** (look vector vs player→
+  door), distance, the view funnel, one-way side and finally vanilla `Frustum`.
+  The camera dirty marker (cell change / turning) decides whether to recompute;
+  standing still reuses the cached visible set. The server-side ticket funnel
+  deliberately does **not** follow head turning, so loading tickets do not
+  flicker when the player looks around.
 - **Offscreen picture texture**: each frame the server sends is uploaded once
   into a `DynamicTexture` and bound through `RenderType.textSeeThrough`. There is
   **no second world rendered into a `RenderTarget`** — that is the cost cut by
@@ -319,9 +325,9 @@ will be licensed separately.
 
 采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
 
-**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。**还没做**：门内看见另一边的客户端渲染管线（离屏纹理、屏幕坐标采样、绘制时的视线剔除）与透过门交互。
+**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。门内看见另一边与**透过门交互都已做**：准星对准画面里那扇小门右键，服务端用「眼位 + 视线向量 × 背板平面」求交算出命中区域，把交互转发到另一维度的绑定门、开／关它（走原版 `DoorBlock.setOpen`，本侧补一记音效反馈）。纯服务端射线判定，不写自定义包、不碰渲染管线；没命中那扇小门就照常开关本门。
 
-**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，按距离、视线漏斗、原版 `Frustum` 三重收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级），光照齐全但实体与方块实体不 tick；票按漏斗差量增删。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
+**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级），光照齐全但实体与方块实体不 tick；票按漏斗差量增删。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
