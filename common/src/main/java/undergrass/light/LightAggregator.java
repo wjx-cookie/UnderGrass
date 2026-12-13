@@ -123,6 +123,7 @@ public final class LightAggregator {
         st.clusters = nextClusters;
 
         // 3) 与上次输出比对：代表格和等级都没变 → 零变更
+        Map<Long, LightCell> prevCoords = st.lastCoords;
         List<CellChange> changes = new ArrayList<>();
         Set<Long> all = new HashSet<>(st.lastOutput.keySet());
         all.addAll(output.keySet());
@@ -134,14 +135,15 @@ public final class LightAggregator {
             }
             LightCell coord = coords.get(p);
             if (coord == null) {
-                coord = st.lastCoords.get(p); // 撤光时仍要带上坐标给 checkBlock
+                coord = prevCoords.get(p); // 撤光时仍要带上坐标给 checkBlock
             }
             if (coord != null) {
                 changes.add(new CellChange(p, coord.x(), coord.y(), coord.z(), after));
             }
         }
         st.lastOutput = output;
-        st.lastCoords.putAll(coords);
+        // 整体替换而非累积：否则玩家走过多少格就留多少坐标，长期运行内存单调增长
+        st.lastCoords = coords;
         return changes;
     }
 

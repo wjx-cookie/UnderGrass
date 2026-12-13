@@ -63,8 +63,8 @@ public final class MinecraftLightBridge {
     }
 
     /** 区块加载 / 光源传播：只标脏，重 check 并入同一批处理窗口，绝不在光照线程内 addTask。 */
-    public static void onChunkPropagate(ChunkPos pos) {
-        LightSources.markChunkReplay(pos.x, pos.z);
+    public static void onChunkPropagate(String levelKey, ChunkPos pos) {
+        LightSources.markChunkReplay(levelKey, pos.x, pos.z);
     }
 
     /**

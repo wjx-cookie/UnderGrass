@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 源登记：只记录「哪个源占了哪一格」，供撤销与引用计数用。
@@ -17,6 +18,7 @@ public final class SourceLedger {
     }
 
     private final ConcurrentHashMap<String, ConcurrentHashMap<Long, Entry>> byLevel = new ConcurrentHashMap<>();
+    private final AtomicLong version = new AtomicLong();
 
     private static ConcurrentHashMap<Long, Entry> table(ConcurrentHashMap<String, ConcurrentHashMap<Long, Entry>> map,
                                                         String levelKey) {
@@ -26,17 +28,25 @@ public final class SourceLedger {
     /** 登记或移动一个源；静止时桥接层不会调用。 */
     public void put(String levelKey, long sourceId, long packed, int x, int y, int z, int level) {
         table(byLevel, levelKey).put(sourceId, new Entry(packed, x, y, z, level));
+        version.incrementAndGet();
     }
 
     public void remove(String levelKey, long sourceId) {
         ConcurrentHashMap<Long, Entry> t = byLevel.get(levelKey);
         if (t != null) {
             t.remove(sourceId);
+            version.incrementAndGet();
         }
     }
 
     public void dropLevel(String levelKey) {
         byLevel.remove(levelKey);
+        version.incrementAndGet();
+    }
+
+    /** 单调递增，供批处理窗口判断「源集合根本没动」。 */
+    public long version() {
+        return version.get();
     }
 
     public Set<String> levelKeys() {

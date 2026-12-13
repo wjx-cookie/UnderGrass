@@ -25,6 +25,8 @@ public final class LightSources {
     private static final VirtualLightTable TABLE = new VirtualLightTable();
     private static final LightChangeQueue QUEUE = new LightChangeQueue(WINDOW_TICKS);
 
+    private static long lastFlushedVersion = -1L;
+
     private LightSources() {
     }
 
@@ -53,9 +55,9 @@ public final class LightSources {
         return QUEUE.tick();
     }
 
-    /** 区块加载：请求按表重放该区块（下一窗口统一走正门）。 */
-    public static void markChunkReplay(int chunkX, int chunkZ) {
-        QUEUE.requestChunk(chunkX, chunkZ);
+    /** 区块加载：请求按表重放该 Level 的该区块（下一窗口统一走正门）。 */
+    public static void markChunkReplay(String levelKey, int chunkX, int chunkZ) {
+        QUEUE.requestChunk(levelKey, chunkX, chunkZ);
     }
 
     /**
@@ -64,6 +66,13 @@ public final class LightSources {
      */
     public static Map<String, List<CellChange>> flush() {
         Set<ChunkRequest> chunks = QUEUE.drainChunks();
+        long version = LEDGER.version();
+        // 静止零开销：源集合没动、也没有区块重放请求，连聚合都不跑
+        if (chunks.isEmpty() && version == lastFlushedVersion) {
+            return Map.of();
+        }
+        lastFlushedVersion = version;
+
         Set<String> keys = new HashSet<>(LEDGER.levelKeys());
         keys.addAll(TABLE.keys());
 
@@ -74,8 +83,12 @@ public final class LightSources {
                 dirty.put(c.packed(), c);
             }
             for (ChunkRequest req : chunks) {
+                if (!key.equals(req.levelKey())) {
+                    continue;
+                }
                 for (CellChange c : TABLE.replayChunk(key, req.x(), req.z())) {
-                    dirty.put(c.packed(), c);
+                    // 聚合差异优先：不能用旧表值把刚算出的撤光覆盖回去
+                    dirty.putIfAbsent(c.packed(), c);
                 }
             }
             List<CellChange> changes = new ArrayList<>(dirty.values());

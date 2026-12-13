@@ -1,5 +1,6 @@
 package undergrass.light;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,14 +24,20 @@ public final class LightChangeQueue {
         return false;
     }
 
-    /** 区块加载时请求按表重放一遍。 */
-    public void requestChunk(int x, int z) {
-        replay.add(new ChunkRequest(x, z));
+    /** 区块加载时请求按表重放一遍；可从光照线程调用。 */
+    public void requestChunk(String levelKey, int x, int z) {
+        if (levelKey != null) {
+            replay.add(new ChunkRequest(levelKey, x, z));
+        }
     }
 
+    /**
+     * 快照后只移除快照内的项：若光照线程在快照与清理之间又加了请求，
+     * 它会留到下一窗口，不会被一次 clear 吞掉。
+     */
     public Set<ChunkRequest> drainChunks() {
-        Set<ChunkRequest> out = Set.copyOf(replay);
-        replay.clear();
+        Set<ChunkRequest> out = new HashSet<>(replay);
+        replay.removeAll(out);
         return out;
     }
 }
