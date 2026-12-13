@@ -36,8 +36,23 @@ Two jars are produced — one for Fabric and one for NeoForge. There is no singl
   plant to vanilla tall grass.
 - The event interrupts vanilla bone-meal behaviour, so no accidental growth.
 
-The door is currently **an ordinary door with no teleport logic** and is **not**
-the entrance to the dimension. The entrance is still undecided.
+The grass → door conversion works in the **Overworld and `undergrass:undergrass`
+alike**, with the same rules.
+
+**One-way door (Doraemon-style).** The door can only be entered from one side; the
+other side is blocked. A permanent 3px-thick back panel sits on the opposite side
+of the door leaf (the `facing` side): from there it looks like a wooden plank wall
+and you can never walk through. Opening the door from the leaf side lets you step
+into the door cell, but the panel stops you from passing out the far side. The
+back panel's collision is added to `getShape` / `getCollisionShape` /
+`getInteractionShape`; the door leaf, drops and open/close behaviour stay vanilla.
+The blocked side currently uses the **vanilla oak plank side texture** as a
+placeholder (`shrink_door_back` model, `minecraft:block/oak_planks`).
+
+**Not done yet:** seeing through the door to the other side, interacting through
+it (e.g. opening the door on the far side), spawning and binding the matching
+door in the other dimension on first open, and the actual teleport. These are the
+next steps of the dimension entrance.
 
 ### Drops (vanilla door convention)
 
@@ -243,7 +258,7 @@ will be licensed separately.
 
 采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
 
-**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；门按原版门惯例只有下半格掉落自身，无合成配方。**门不传送，也不是维度入口**，入口方式待定。
+**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块 3px 实心背板，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**还没做**：门内看见另一边、透过门交互（比如打开对面的门）、首次开门在另一维度生成并绑定对应门、以及实际传送——这些是维度入口的后续步骤。
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
@@ -251,7 +266,7 @@ will be licensed separately.
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
 
-**贴图**：花粉方块那张就是定稿（没有另一张手画版）；孢子与尘埃粒子也是自定义，门为橡木门占位，未实现内容的贴图后期再画。
+**贴图**：花粉方块那张就是定稿（没有另一张手画版）；孢子与尘埃粒子也是自定义，门为橡木门占位、堵着的一侧暂用原版橡木木板侧面纹理，未实现内容的贴图后期再画。
 
 **下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵（悦灵档位；与花粉方块严格按蜜蜂↔蜂巢的归巢关系，不抄采蜜授粉等；夜出昼归；装瓶时巢内的带走、外面的不走）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
 
