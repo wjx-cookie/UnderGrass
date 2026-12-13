@@ -113,11 +113,11 @@ public final class PortalRenderer {
                 if (history != null) {
                     // 小门是更深的一层：视差只取主窗口的一部分，再叠加
                     // 「当前相机 − 拍摄位姿」的差，把历史帧拉回当前视角。
-                    float[] pose = PortalClientState.historyPose(view.otherKey());
-                    float yawDelta = pose == null ? 0.0F
-                            : clamp(wrapDegrees(camera.yaw() - pose[0]) / 180.0F, -0.4F, 0.4F);
-                    float pitchDelta = pose == null ? 0.0F
-                            : clamp((camera.pitch() - pose[1]) / 90.0F, -0.4F, 0.4F);
+                    float[] capturePose = PortalClientState.historyPose(view.otherKey());
+                    float yawDelta = capturePose == null ? 0.0F
+                            : clamp(wrapDegrees(camera.yaw() - capturePose[0]) / 180.0F, -0.4F, 0.4F);
+                    float pitchDelta = capturePose == null ? 0.0F
+                            : clamp((camera.pitch() - capturePose[1]) / 90.0F, -0.4F, 0.4F);
                     float innerU = clamp((shift[0] + yawDelta) * 0.35F, -0.3F, 0.3F);
                     float innerV = clamp((shift[1] + pitchDelta) * 0.35F, -0.3F, 0.3F);
                     float atten = PortalCulling.layerAttenuation(1);
