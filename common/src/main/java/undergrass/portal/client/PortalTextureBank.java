@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 按门 key 缓存，只有同步包版本变化或帧内容变化才重建，静止时零上传。
  */
 public final class PortalTextureBank {
-    private record Entry(ResourceLocation loc, DynamicTexture texture, long version, int hash) {
+    private record Entry(ResourceLocation loc, DynamicTexture texture,
+                         NativeImage image, long version, int hash) {
     }
 
     private static final Map<String, Entry> ENTRIES = new HashMap<>();
@@ -40,10 +41,22 @@ public final class PortalTextureBank {
         if (old != null && old.version() == version && old.hash() == hash) {
             return old.loc();
         }
+        NativeImage image;
+        ResourceLocation loc;
+        DynamicTexture texture;
         if (old != null) {
-            old.texture().close();
+            // 帧变化只重写像素再上传，绝不新建纹理 id —— 实时帧是低频刷新的，
+            // 每次都注册新 id 会让 TextureManager 里的条目单调增长。
+            image = old.image();
+            loc = old.loc();
+            texture = old.texture();
+        } else {
+            image = new NativeImage(width, height, false);
+            texture = new DynamicTexture(image);
+            loc = ResourceLocation.fromNamespaceAndPath("undergrass",
+                    "portal_frame/" + Integer.toHexString(SEQ.incrementAndGet()));
+            Minecraft.getInstance().getTextureManager().register(loc, texture);
         }
-        NativeImage image = new NativeImage(width, height, false);
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 int i = (y * width + x) * 4;
@@ -55,12 +68,8 @@ public final class PortalTextureBank {
                 image.setPixelRGBA(x, y, (a << 24) | (b << 16) | (g << 8) | r);
             }
         }
-        DynamicTexture texture = new DynamicTexture(image);
         texture.upload();
-        ResourceLocation loc = ResourceLocation.fromNamespaceAndPath("undergrass",
-                "portal_frame/" + Integer.toHexString(SEQ.incrementAndGet()));
-        Minecraft.getInstance().getTextureManager().register(loc, texture);
-        ENTRIES.put(endKey, new Entry(loc, texture, version, hash));
+        ENTRIES.put(endKey, new Entry(loc, texture, image, version, hash));
         return loc;
     }
 

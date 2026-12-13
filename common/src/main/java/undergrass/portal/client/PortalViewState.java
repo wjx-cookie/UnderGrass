@@ -45,6 +45,13 @@ public final class PortalViewState {
             if (dx * dx + dy * dy + dz * dz > (double) MAX_DISTANCE * MAX_DISTANCE) {
                 continue;
             }
+            // 单侧通行：背板在 facing 所指那一侧，玩家站在那侧只看得见木板墙，
+            // 不画窗口，也不开第二层画面。
+            int stepX = end.facing() == 5 ? 1 : (end.facing() == 4 ? -1 : 0);
+            int stepZ = end.facing() == 3 ? 1 : (end.facing() == 2 ? -1 : 0);
+            if (dx * stepX + dz * stepZ > 0.0D) {
+                continue;
+            }
             Set<Long> funnel = PortalCulling.funnel(eyeX, eyeZ, doorX, doorZ,
                     end.facing(), radius, halo);
             if (!funnel.contains(PortalCulling.chunkKey(doorX >> 4, doorZ >> 4))) {
