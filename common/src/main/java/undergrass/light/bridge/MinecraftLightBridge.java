@@ -11,7 +11,6 @@ import undergrass.light.LightSources;
 
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,15 +18,14 @@ import java.util.UUID;
 
 /**
  * 桥接层：只碰 MC 公开 API，负责把纯逻辑的脏格走唯一正门提交，
- * 以及给每名玩家挂一个随身静态光源（附赠的「移动光源」）。
+ * 以及按玩家手持的发光物品登记移动光源（附赠的「移动光源」）。
  * 不引用任何光照引擎内部类，不改 nibble，不写同步包。
  */
 public final class MinecraftLightBridge {
-    public static final int PLAYER_LIGHT_LEVEL = 12;
     /** 远处只降频、不停更：花粉精灵实体可按与最近玩家距离选 1 或此值。 */
     public static final int FAR_TICK_INTERVAL = 4;
 
-    private record Placement(String levelKey, long packed) {
+    private record Placement(String levelKey, long packed, int level) {
     }
 
     private static final Map<UUID, Placement> ACTIVE = new HashMap<>();
@@ -69,17 +67,28 @@ public final class MinecraftLightBridge {
         LightSources.markChunkReplay(pos.x, pos.z);
     }
 
-    /** 每 tick 比对活跃集合：跨格才登记，源消失自动撤销；静止零开销。 */
+    /**
+     * 每 tick 比对活跃集合：只有「手持发光物品」的玩家才是光源，等级由物品决定；
+     * 换物品（等级变）、换手、跨格、收起物品都会更新；不发光时撤销。静止零开销。
+     */
     private static void reconcilePlayers(MinecraftServer server) {
         Set<UUID> seen = new HashSet<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             UUID uuid = player.getUUID();
             seen.add(uuid);
-            Level level = player.level();
-            String key = levelKeyOf(level);
+            int level = LuminousItems.heldLevel(player.getMainHandItem(), player.getOffhandItem());
+            if (level <= 0) {
+                Placement before = ACTIVE.remove(uuid);
+                if (before != null) {
+                    LightSources.remove(before.levelKey(), sourceId(uuid));
+                }
+                continue;
+            }
+            Level level_ = player.level();
+            String key = levelKeyOf(level_);
             BlockPos pos = player.blockPosition();
             long packed = pos.asLong();
-            Placement now = new Placement(key, packed);
+            Placement now = new Placement(key, packed, level);
             if (now.equals(ACTIVE.get(uuid))) {
                 continue;
             }
@@ -88,16 +97,15 @@ public final class MinecraftLightBridge {
                 LightSources.remove(before.levelKey(), sourceId(uuid)); // 跨维度：先撤旧 level
             }
             LightSources.register(key, sourceId(uuid), packed,
-                    pos.getX(), pos.getY(), pos.getZ(), PLAYER_LIGHT_LEVEL);
+                    pos.getX(), pos.getY(), pos.getZ(), level);
         }
-        Iterator<Map.Entry<UUID, Placement>> it = ACTIVE.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<UUID, Placement> entry = it.next();
-            if (!seen.contains(entry.getKey())) {
-                LightSources.remove(entry.getValue().levelKey(), sourceId(entry.getKey()));
-                it.remove();
+        ACTIVE.entrySet().removeIf(entry -> {
+            if (seen.contains(entry.getKey())) {
+                return false;
             }
-        }
+            LightSources.remove(entry.getValue().levelKey(), sourceId(entry.getKey()));
+            return true;
+        });
     }
 
     /** 远处光源降频用：interval 由实体按距离选 1（近）或 FAR_TICK_INTERVAL（远），永不为 0。 */

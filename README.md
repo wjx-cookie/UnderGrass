@@ -113,10 +113,17 @@ dynamic-light library — the vanilla block light engine does all the work.
 - **Lifecycle**: disappearing sources (removal, dimension change, chunk
   unload, logout) are reconciled away; chunk load replays the table; restarts
   rebuild from ticks with zero save residue.
-- **Bonus: a moving light source for every player.** Each player carries a
-  level-12 true light that moves with them; standing still costs nothing. It is
-  also the first real consumer of this pipeline — check F3's **B** value to
-  verify — and the future pollen sprite will use the same API.
+- **Bonus: a moving light for held glowing items.** A player only becomes a
+  light source while holding a light-emitting item (main hand or offhand; the
+  brighter one wins). **Different items give different levels**, matching the
+  brightness of the block they place — lantern / glowstone / sea lantern / lava
+  bucket etc. at 15, torch / end rod / glow berries at 14, soul torch / soul
+  lantern at 10, redstone torch / glow lichen at 7, and so on, following the
+  same per-item level tables used by existing dynamic-light mods and datapacks.
+  Putting the item away removes the light; switching to another glowing item
+  changes its level. Standing still costs nothing. This is also the first real
+  consumer of the pipeline — check F3's **B** value to verify — and the future
+  pollen sprite will use the same API.
 
 Level identity is captured from `LightChunkGetter#getLevel()` in the mixin, so
 no private engine fields are referenced. **Not compatible** with Starlight /
@@ -170,7 +177,7 @@ game, so a local `runClient` pass is still needed for the real feel.
 grass-tree blocks → hand-drawn textures → a placeholder biome → tree features →
 structures. The **pollen block, pollen bottle, pollen dust and release path are
 already implemented** (see "What works now"), as is the **static true lighting
-pipeline with its player moving light**; the pollen sprite entity and the rest
+pipeline with its held-item moving light**; the pollen sprite entity and the rest
 below are design only, not in the code yet.
 
 ### Pollen line (highest priority)
@@ -234,7 +241,7 @@ will be licensed separately.
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
-**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠每名玩家一个等级 12 的随身移动光源**，静止零开销，也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
+**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
 
