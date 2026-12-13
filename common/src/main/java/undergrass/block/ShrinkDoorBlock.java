@@ -2,13 +2,20 @@ package undergrass.block;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -67,5 +74,37 @@ public final class ShrinkDoorBlock extends DoorBlock {
     @Override
     protected VoxelShape getInteractionShape(BlockState state, BlockGetter level, BlockPos pos) {
         return Shapes.or(super.getInteractionShape(state, level, pos), backShape(state));
+    }
+
+    /**
+     * 首次「关→开」的那一刻才在另一维度生成并绑定对应门。开门本身不传送，
+     * 玩家自己走进门格才传（见 PortalLogic#teleportCrossers）。
+     */
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
+                                                Player player, BlockHitResult hit) {
+        boolean wasOpen = state.getValue(BlockStateProperties.OPEN);
+        InteractionResult result = super.useWithoutItem(state, level, pos, player, hit);
+        if (!wasOpen && !level.isClientSide && level instanceof ServerLevel server
+                && player instanceof ServerPlayer serverPlayer) {
+            BlockPos lower = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)
+                    == DoubleBlockHalf.UPPER ? pos.below() : pos;
+            BlockState lowerState = level.getBlockState(lower);
+            if (lowerState.is(this) && lowerState.getValue(BlockStateProperties.OPEN)) {
+                undergrass.portal.bridge.PortalLogic.onFirstOpen(server, lower, serverPlayer);
+            }
+        }
+        return result;
+    }
+
+    /** 记一次玩家主动破坏；爆炸 / 命令等无玩家破坏由每 tick 对账兜底。 */
+    @Override
+    public void playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
+        if (!level.isClientSide
+                && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER) {
+            undergrass.portal.bridge.PortalLogic.notePlayerBreak(
+                    undergrass.portal.bridge.PortalLogic.PlayerRef.of(player), level, pos);
+        }
+        super.playerWillDestroy(level, pos, state, player);
     }
 }

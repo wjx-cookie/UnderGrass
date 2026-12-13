@@ -54,10 +54,46 @@ there is no z-fighting flicker. They are visual only and add no collision. The
 blocked side currently uses the **vanilla oak plank side texture** as a
 placeholder (`shrink_door_back` model, `minecraft:block/oak_planks`).
 
-**Not done yet:** seeing through the door to the other side, interacting through
-it (e.g. opening the door on the far side), spawning and binding the matching
-door in the other dimension on first open, and the actual teleport. These are the
-next steps of the dimension entrance.
+**Paired doors.** First opening a door now spawns and binds its counterpart in the
+other dimension (Overworld ↔ `undergrass:undergrass`), one-to-one, persisted in
+the world save. Breaking either door removes the other and drops the door item
+**at the breaking player's feet**; with no player involved (explosion, command,
+chunk unload) it scatters around the broken side. Opening a door never teleports
+by itself — stepping into the open door cell does, so the player keeps the choice
+of whether to go. "Seeing the other side" and cross-door interaction are not in
+yet; see the immersive-view groundwork below.
+
+### Immersive view groundwork
+
+The final design is a **single live layer + per-door last-captured snapshots for
+portals inside portals**, behind a config switch. This batch lands the whole
+server-side and data layer; the client render-pipeline hook (offscreen texture,
+screen-space sampling, frustum culling at draw time) is the next batch and needs
+a local `runClient` pass.
+
+- `config/undergrass-portal.properties`: `immersive`, `view_culling`,
+  `door_in_door_snapshots`, `load_radius`, `halo`, `snapshot_refresh_ticks`,
+  `snapshot_width`, `snapshot_height`. The master switch only downgrades the
+  **visuals** (back to the plank wall + vanilla dimension change); bindings,
+  break linkage, teleport and the dimension entrance always work. No config
+  library is used.
+- **Only load, never tick**: the other side gets a radius-0 region ticket per
+  required chunk (full-chunk level 33), so it is loaded and lit but its entities
+  and block entities do not tick — mobs freeze, grass does not grow, the sky does
+  not advance. Tickets are diffed every 5 ticks against the view funnel.
+- **View culling**: a narrow funnel from the player's eye through the 2×1 door
+  decides which chunks are ticketed and which would be drawn; the halo covers
+  edge gaps when looking at an angle. Camera movement, turning and funnel
+  changes are the dirty markers.
+- **Per-door last-captured picture**: each of the two doors stores one small
+  RGBA frame of the opposite side, captured on first bind and overwritten when
+  the player walks through it (the last view when leaving). It travels in a
+  single sync payload with the bindings and switch values, and is cached on the
+  client by door key. A portal seen through the portal shows this stored frame
+  instead of opening a second render layer — no recursion, no stencil, no layer
+  cap, no layered attenuation. No history yet falls back to the plank wall.
+- Reconciliation every 5 ticks finds vanished doors (player break, explosion,
+  command, chunk unload), so no per-break-path injection is needed.
 
 ### Drops (vanilla door convention)
 
@@ -236,10 +272,11 @@ with a stripped grass stem and grass seeds growing on seeding grass. Natural
 small grass trees only for now; 2×2 four-sprout growing and large grass trees
 (with lignified stem / grass core) are shelved.
 
-Deliberately **not** in this version: dimension entrance / teleporting, any
-biome, crafting recipes, dimension visual effects, petal and filament shapes,
-and mob code (designs are being revealed one at a time — the pollen sprite is
-the first, and it has no code yet).
+Deliberately **not** in this version: any biome, crafting recipes, petal and
+filament shapes, and mob code (designs are being revealed one at a time — the
+pollen sprite is the first, and it has no code yet). The dimension entrance
+itself (paired doors, teleport) is now implemented; the client render pipeline
+for the live see-through layer is still to come.
 
 ## License
 
@@ -263,7 +300,9 @@ will be licensed separately.
 
 采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
 
-**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**还没做**：门内看见另一边、透过门交互（比如打开对面的门）、首次开门在另一维度生成并绑定对应门、以及实际传送——这些是维度入口的后续步骤。
+**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。**还没做**：门内看见另一边的客户端渲染管线（离屏纹理、屏幕坐标采样、绘制时的视线剔除）与透过门交互。
+
+**沉浸式观感的地基**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：本批落地全部服务端与数据层，渲染钩子下一批接，需本地 `runClient` 实测。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级），光照齐全但实体与方块实体不 tick；票按视线剔除漏斗差量增删。每扇门各存一张小的 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存；**门里看到的那扇对门贴它自己的历史快照**，不再开第二层窗口、不递归、不要 stencil／层数上限／逐层衰减，没有历史帧时回退木板墙。
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
