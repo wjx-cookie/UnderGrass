@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- README reorganised: added a contents list, a "Project layout and file locations" chapter (where the `modCompileOnly` Mod Menu dependency, its maven repo and version property live; where model / texture / data files go; how entity models differ from block-model JSON), moved Build near the top, pulled the mods-menu config screen into its own Configuration chapter, promoted the Chinese section to a top-level chapter and split its monolithic paragraphs into labelled subsections. The stale immersive-view option list was corrected to the 13 visible options, and duplicated wording removed. No code or behaviour changed.
+
 ### Added
 
 - Project skeleton for Fabric and NeoForge on Minecraft 1.21.1.

@@ -7,6 +7,18 @@ the fibres, soil grains and roots of a single grass block.
 > exists in this source tree; [Status & roadmap](#status--roadmap) records the
 > design that is not implemented yet.
 
+## Contents
+
+- [Supported platforms](#supported-platforms)
+- [Project layout and file locations](#project-layout-and-file-locations)
+- [Build](#build)
+- [What works now](#what-works-now)
+- [Configuration](#configuration)
+- [Status & roadmap](#status--roadmap)
+- [中文说明](#中文说明)
+- [License](#license)
+- [Links](#links)
+
 ## Supported platforms
 
 | | |
@@ -19,6 +31,76 @@ the fibres, soil grains and roots of a single grass block.
 
 Two jars are produced — one for Fabric and one for NeoForge. There is no single
 "universal" jar.
+
+## Project layout and file locations
+
+Architectury multi-loader layout: `common/` holds shared logic and **all shared
+assets**, `fabric/` and `neoforge/` hold only entry points, platform adapters
+and client-side registration hooks.
+
+### Where the compile-time dependency goes
+
+The only optional / compile-time dependency is Mod Menu's API on Fabric (for
+the config gear icon). It lives in exactly three places:
+
+| What | Where |
+|---|---|
+| `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"` | `fabric/build.gradle`, `dependencies { }` |
+| Terraformers maven (`https://maven.terraformersmc.com/releases/`) | `fabric/build.gradle`, `repositories { }` |
+| `modmenu_version = 11.0.5` | root `gradle.properties` |
+
+The matching runtime wiring is `entrypoints.modmenu` and `custom.modmenu` in
+`fabric/src/main/resources/fabric.mod.json`. Mod Menu supplies the real
+interfaces when installed; with it absent the entrypoint is never read. It is
+**not** a runtime dependency and is **not** listed under `depends`. NeoForge
+needs no extra dependency — it uses the built-in `IConfigScreenFactory`
+extension point on the client dist.
+
+### Where model / texture files go
+
+All resources shared by both loaders live under
+`common/src/main/resources/assets/undergrass/`:
+
+| Path | Contents |
+|---|---|
+| `models/block/`, `models/item/` | block / item model JSON |
+| `textures/block/`, `textures/item/`, `textures/particle/` | matching textures |
+| `blockstates/`, `particles/`, `lang/` | state definitions, particle defs, translations |
+
+Data-driven files (dimension, dimension_type, biome, placed_feature,
+noise_settings, loot_table, tags) live under
+`common/src/main/resources/data/undergrass/` and
+`common/src/main/resources/data/minecraft/tags/`.
+
+For the **pollen sprite** (not implemented yet) artwork goes into a new
+`textures/entity/` directory — e.g. `pollen_sprite.png` and, if the glow is a
+separate layer, `pollen_sprite_emissive.png`; the bottled item uses
+`textures/item/pollen_sprite_bottle.png` plus
+`models/item/pollen_sprite_bottle.json`. **Entity models are not
+`models/block`-style JSON**: in 1.21.1 the geometry is built in Java with
+`ModelPart` (or via an entity model loader), so the model class goes under
+`common/.../pollen/client/` (`PollenSpriteModel` / `PollenSpriteRenderer` /
+the emissive layer), while renderer registration is hooked from
+`fabric/.../client/ExampleModFabricClient` and the NeoForge client entry —
+the same split as the existing particle providers. Textures are shared; only
+registration is per-loader.
+
+## Build
+
+```bash
+./gradlew build
+```
+
+Artifacts land in `fabric/build/libs/` and `neoforge/build/libs/`.
+To launch a development client: `./gradlew :fabric:runClient` and
+`./gradlew :neoforge:runClient`.
+
+GitHub Actions runs a lightweight build on push, on PR and via manual dispatch;
+with dependencies cached it finishes in about a minute. **A green build only
+proves the Java compiles and the jars package** — dimension JSON, loot tables,
+blockstates, models and textures are loaded at runtime and are not verified by CI.
+Terrain-settings errors in particular will only show up as a startup crash in
+game, so a local `runClient` pass is still needed for the real feel.
 
 ## What works now
 
@@ -104,13 +186,14 @@ compiles Java.
   kept in memory and sent in the same payload (never written to the save); the
   history frame is what gets persisted and overwritten on each crossing.
 
-- `config/undergrass-portal.properties`: `immersive`, `view_culling`,
-  `door_in_door_snapshots`, `load_radius`, `halo`, `snapshot_refresh_ticks`,
-  `snapshot_width`, `snapshot_height`, `funnel_hold_ticks` (default 200),
-  `half_tick` (default false). The master switch only downgrades the
-  **visuals** (back to the plank wall + vanilla dimension change); bindings,
-  break linkage, teleport and the dimension entrance always work. No config
-  library is used.
+- `config/undergrass-portal.properties` exposes only the useful switches:
+  `immersive`, `view_culling`, `door_in_door_snapshots`, `load_radius`,
+  `snapshot_refresh_ticks`, `half_tick` (default false), `teleport_enabled`.
+  The master switch only downgrades the **visuals** (back to the plank wall +
+  vanilla dimension change); bindings, break linkage, teleport and the
+  dimension entrance always work. No config library is used. Internal constants
+  (`halo`, snapshot dimensions, `funnel_hold_ticks` = 200, `VIEW_HOLD_MILLIS`,
+  parallax/attenuation factors) stay in code — see [Configuration](#configuration).
 - **Retention window**: the funnel set is not rebuilt from scratch — a hit just
   refreshes its expiry, and only chunks that have not been needed for
   `funnel_hold_ticks` leave the set. The client view set has a matching
@@ -296,41 +379,6 @@ exactly so the sprite's future behaviour stays identical on both loaders.
 Light-thread/main-thread desync, chunk-edge seams and a one-frame stale client
 mesh can be mitigated but not eliminated.
 
-### In-game config screen (mods menu)
-
-Only **useful** options are exposed — feature switches, the delegation policy,
-obvious performance tiers, and toggles that change gameplay. Internal
-constants (funnel halo, snapshot dimensions, parallax/attenuation factors,
-retention and reconcile intervals, drop scatter, attribution window) stay in
-code instead of cluttering the screen with numbers nobody changes.
-
-The screen is drawn with vanilla GUI widgets over the two self-read properties
-files, paged 8 rows at a time, with per-page defaults, save, and prev/next.
-Saving reloads the portal config immediately; lighting detection happens at
-startup, so those entries are marked "needs restart" in the title.
-`ConfigOptions` is the single source of truth — adding a line there adds a row
-to the screen.
-
-- **NeoForge**: the built-in `IConfigScreenFactory` extension point is
-  registered on the client dist, so UnderGrass gets a config button in the
-  built-in mod list. Nothing external is needed.
-- **Fabric**: Mod Menu *auto-detects* the mod entry and `custom.modmenu`
-  metadata, but **not** the config entries themselves — a gear icon needs a
-  `modmenu` entrypoint implementing `ModMenuApi`. `fabric.mod.json` declares
-  that entrypoint, and `com.terraformersmc:modmenu:11.0.5` is a
-  **`modCompileOnly`** (compile-time / optional-at-runtime) dependency: Mod
-  Menu supplies the real interfaces when installed, and the entrypoint is
-  never read when it is absent. No runtime dependency is added and Mod Menu
-  is not listed under `depends`.
-
-Visible options (13): light — `mode`, `incompatible_mods`,
-`dynamic_light_mods`, `held_item_light`, `water_extinction`; portal —
-`immersive`, `view_culling`, `door_in_door_snapshots`, `load_radius`,
-`snapshot_refresh_ticks`, `half_tick`, `teleport_enabled`.
-
-**CI only proves this compiles**: mixin application, refmap remapping and the
-B-value change need a local `runClient` pass on each loader.
-
 ### The dimension `undergrass:undergrass`
 
 - `dimension_type` matches the overworld (skylight, day/night, `min_y -64`,
@@ -366,22 +414,45 @@ B-value change need a local `runClient` pass on each loader.
   particles use their own textures. The pollen block texture is finalized;
   artwork for the still-unimplemented content is drawn later.
 
-## Build
+## Configuration
 
-```bash
-./gradlew build
-```
+Two self-read properties files, no config library:
+`config/undergrass-light.properties` (lighting fallback) and
+`config/undergrass-portal.properties` (immersive view). The in-game screen is
+the friendly front end to the same two files; editing either by hand is
+equivalent. Portal options reload on save, lighting detection runs at startup.
 
-Artifacts land in `fabric/build/libs/` and `neoforge/build/libs/`.
-To launch a development client: `./gradlew :fabric:runClient` and
-`./gradlew :neoforge:runClient`.
+### Mods-menu config screen
 
-GitHub Actions runs a lightweight build on push, on PR and via manual dispatch;
-with dependencies cached it finishes in about a minute. **A green build only
-proves the Java compiles and the jars package** — dimension JSON, loot tables,
-blockstates, models and textures are loaded at runtime and are not verified by CI.
-Terrain-settings errors in particular will only show up as a startup crash in
-game, so a local `runClient` pass is still needed for the real feel.
+Only **useful** options are exposed — feature switches, the delegation policy,
+obvious performance tiers, and toggles that change gameplay. Internal
+constants (funnel halo, snapshot dimensions, parallax/attenuation factors,
+retention and reconcile intervals, drop scatter, attribution window) stay in
+code instead of cluttering the screen with numbers nobody changes.
+
+The screen is drawn with vanilla GUI widgets over the two self-read properties
+files, paged 8 rows at a time, with per-page defaults, save, and prev/next.
+Saving reloads the portal config immediately; lighting detection happens at
+startup, so those entries are marked "needs restart" in the title.
+`ConfigOptions` is the single source of truth — adding a line there adds a row
+to the screen.
+
+- **NeoForge**: the built-in `IConfigScreenFactory` extension point is
+  registered on the client dist, so UnderGrass gets a config button in the
+  built-in mod list. Nothing external is needed.
+- **Fabric**: Mod Menu *auto-detects* the mod entry and `custom.modmenu`
+  metadata, but **not** the config entries themselves — a gear icon needs a
+  `modmenu` entrypoint implementing `ModMenuApi`. `fabric.mod.json` declares
+  that entrypoint, and `com.terraformersmc:modmenu:11.0.5` is a
+  **`modCompileOnly`** (compile-time / optional-at-runtime) dependency: Mod
+  Menu supplies the real interfaces when installed, and the entrypoint is
+  never read when it is absent. No runtime dependency is added and Mod Menu
+  is not listed under `depends`.
+
+Visible options (13): light — `mode`, `incompatible_mods`,
+`dynamic_light_mods`, `held_item_light`, `water_extinction`; portal —
+`immersive`, `view_culling`, `door_in_door_snapshots`, `load_radius`,
+`snapshot_refresh_ticks`, `half_tick`, `teleport_enabled`.
 
 ## Status & roadmap
 
@@ -506,6 +577,68 @@ recorded in the section above). The dimension entrance
 itself (paired doors, teleport) and the single-layer see-through view are now
 implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not.
 
+---
+
+## 中文说明
+
+本项目是 **草方块里的微观世界**（玩家缩小进入一块草方块内部），不是地下/洞穴世界，尚未发布。
+
+采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
+
+#### 文件位置
+
+- **编译期依赖**（仅 Fabric 的 Mod Menu API，运行时可选）三处：`fabric/build.gradle` 的 `dependencies { }` 里 `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"`、同文件 `repositories { }` 里的 Terraformers maven（`https://maven.terraformersmc.com/releases/`）、根 `gradle.properties` 的 `modmenu_version = 11.0.5`；配套声明在 `fabric/src/main/resources/fabric.mod.json` 的 `entrypoints.modmenu` 与 `custom.modmenu`。不进 `depends`、不新增运行时依赖；NeoForge 侧一行依赖都不用。
+- **双端共用资源一律放** `common/src/main/resources/assets/undergrass/`：`models/block/`、`models/item/`（模型 json），`textures/block/`、`textures/item/`、`textures/particle/`（贴图），`blockstates/`、`particles/`、`lang/`；数据包文件放 `common/src/main/resources/data/undergrass/` 与 `data/minecraft/tags/`。
+- **花粉精灵**（未实现）贴图新建 `textures/entity/`，如 `pollen_sprite.png`、自发光层 `pollen_sprite_emissive.png`；瓶装物品用 `textures/item/pollen_sprite_bottle.png` + `models/item/pollen_sprite_bottle.json`。**实体模型不是 `models/block` 那种 json**，1.21.1 用 Java 的 `ModelPart` 搭层级（或实体模型加载器），模型／渲染器类放 `common/.../pollen/client/`，渲染器注册分别挂 Fabric 客户端入口与 NeoForge 客户端入口——贴图共用、只有注册分端，和现有粒子提供者分工一致。
+
+#### 缩小之门与传送
+
+**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。门内看见另一边与**透过门交互都已做**：服务端用「眼位 + 视线向量 × 背板平面」求交算出准星在画面里的局部 UV，**只**在对准画面里那扇小门时转发到另一维度的绑定门、开／关它（原版 `DoorBlock.setOpen`，本侧补音效）；画面其余区域一律放行，本门照常开关。「隔门摆弄对面方块」的通用转发试过并撤掉了，容器菜单与实体交互也不做（需要远端 Level 的玩家代理或第二客户端世界）。纯服务端射线判定，不写自定义包、不碰渲染管线。
+
+#### 沉浸式观感
+
+**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。每帧画面现在带**拍摄时的 yaw/pitch**，采样也有深度视差，小门里的视角按「当前相机 − 拍摄位姿」再校正一次 UV——**之前是固定 UV 死图，视角不对，这轮改对了近似**。诚实边界：它仍是一张合成的低分辨率冻结帧，不是真的把第二个世界渲一遍，所以是近似正确而非物理精确。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级；漏斗先把方块坐标折成区块再走，`load_radius`／`halo`／横向张开一律以**区块**为单位），光照齐全但实体与方块实体不 tick；票按漏斗**差量增删 + 滞留**：`funnel_hold_ticks`（默认 200）内命中只续期、不增删，只有长时间没再被需要的区块才退出；客户端视图集有对应的 `VIEW_HOLD_MILLIS` 滞留；帧上传按**内容哈希 + 尺寸**判定（同步包再来一次本身不重传），客户端缓存版本只在端点／开关变化时才升，实时帧刷新不会冲掉视图滞留——转头／小幅走动都是命中缓存、几乎零开销，绘制时 `Frustum.isVisible` 仍兜底所以短暂复用旧集合不会画出身后的门。整包替换时会顺手清掉已解绑门的纹理；关掉 `immersive` 会立刻整批撤票，再打开不会复用已过期的票。**可选的半走时**（`half_tick=true`）：对面票半径从 0（33 级）升到 1（32 级，block-ticking），方块实体与计划刻能跑、实体仍不 tick；切换该选项会先按旧半径整批撤干净再按新半径加。这是独立的性能／玩法选项，不再挂任何交互兜底的名义。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
+
+#### 花粉方块、瓶与尘埃粒子
+
+**花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
+
+#### 静态真光照与兼容回退
+
+**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。**兼容回退（零运行时新增依赖）**：启动时用 Architectury 平台 API 检测一次模组列表，结果三态并在日志打一行——`ACTIVE`（自己管手持发光物品光源）／`DELEGATED`（检测到 `lambdynlights` 之类移动光源库 → **只把「玩家手持光源」那一段交给它**：我们不再登记手持光源，但虚拟光表、两处 mixin、唯一正门全部保留，花粉精灵仍走自己的光照链路；交出去的只是「物品手持」这一件通用能力，不搬玩法语义）／`DISABLED`（检测到 Starlight/Phosphor 类引擎替换或名单内不兼容模组：两处 mixin 注入短路、表不 tick 不 flush、不做周期性 checkBlock、已登记光源全撤销）。关链路的第一个 tick 还会把整张表通过唯一正门 `checkBlock` 一次性撤销发掉，客户端不会残留已收到的 15 级光包 / B 值。mixin 注入改 `defaultRequire: 0`，引擎被替换不再启动崩溃；`config/undergrass-light.properties` 自读、不引配置库，可配 `mode`（auto/off/force）、`incompatible_mods`／`dynamic_light_mods` 两个可编辑名单及少量开关，加新模组不用重新编译。**交给库会不会有玩法差异？** 手持光源那一段不会：玩家视角照样照亮周围，门／传送／绑定一律不动，只是每个物品的等级与刷新频率由库的口径定，不一定和 `LuminousItems` 逐位一致。**但精灵的光如果也交出去，会**——它不是「实体所在格放个光」这种通用能力，而是绑着固定三档（成体 15／幼年 7／瓶装 10）、只已驯服的水下熄灭（归 0 撤表、视觉变暗、不杀精灵）、结群聚合迟滞（R=2 内满 4 只合成代表格）、远处降频、未驯服遇水即化时的撤表，以及另一层「全身自发光入水降一档」的纯渲染层。通用动态光库不懂这些，交出去就等于悄悄丢掉水下规则、档位与聚合行为，或者要写一层比保留光表更复杂的适配层。所以 `DELEGATED` 特意保留虚拟光表，让精灵将来的行为在两个加载器上完全一致。编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
+
+#### 模组菜单配置屏幕
+
+**模组菜单里的配置屏幕**：只暴露**有用的设置项**＝功能开关、可接管策略、明显的性能档、会改变玩法的开关；内部常量（漏斗余量、快照尺寸、视差／衰减系数、滞留与对账周期、掉落散布、归属窗口等）留在代码里，不在屏幕上堆一排没人动的数字。屏幕用原版 GUI 组件自绘，直接读写两个 properties 文件，每页 8 行、可翻页、可恢复本页默认、可保存；保存后门配置立刻 reload，光照检测在启动期做，标题里标注「光照项需重启生效」。`ConfigOptions` 是唯一清单，加一行屏幕就多一行。
+- **NeoForge**：用内置的 `IConfigScreenFactory` 扩展点，在客户端 dist 注册，模组列表里直接出现配置按钮，不需要任何外部库。
+- **Fabric**：Mod Menu **自动探测的是 mod 条目与 `custom.modmenu` 元数据，不是配置项**；要齿轮按钮得有 `modmenu` entrypoint 实现 `ModMenuApi`。`fabric.mod.json` 声明该 entrypoint，`com.terraformersmc:modmenu:11.0.5` 是 **`modCompileOnly`（编译期／运行时可选）**，装了 Mod Menu 就由它提供真正的接口、没装时该入口根本不读；不新增运行时依赖，也不列进 `depends`。
+
+屏幕里共 13 项：光照 `mode`／`incompatible_mods`／`dynamic_light_mods`／`held_item_light`／`water_extinction`；门 `immersive`／`view_culling`／`door_in_door_snapshots`／`load_radius`／`snapshot_refresh_ticks`／`half_tick`／`teleport_enabled`，全部真接线、加载时夹紧。
+
+#### 维度与群系
+
+**维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**第一个群系「短草草甸」`undergrass:short_grass_meadow` 已做进去**，维度固定群系源从 `minecraft:the_void` 换成它，中英语言键齐。命名按原版构词（具体植被方块名 + 标准地貌词，对齐「向日葵平原」「樱花林」），不是诗意名。群系的气候、雕刻、降水、刷怪**跟原版平原差不多**：`downfall=0.4`／`temperature=0.8`／`has_precipitation=true`、三条原版 air carver、以及平原那整套 creature／monster／ambient／underground_water_creature 刷怪表；**天空不改色（用原版）**——effects 里只留原版洞穴氛围音，不写 `sky_color`／`fog_color`／`water_color`／`water_fog_color`，颜色全交给原版默认（按温度算）。植被只有两张自家 id 的草贴片、以原版放置配置为底：`undergrass:short_grass_patch`＝`minecraft:patch_grass_plain`（`minecraft:patch_grass`、noise-threshold count **16/9**、`WORLD_SURFACE_WG`），`undergrass:tall_grass_patch`＝`minecraft:patch_tall_grass`（`rarity_filter` chance **3**、`MOTION_BLOCKING`）。两者都从原版平原／草甸值（10/5、chance 5）**上调**，让**大量原版短草 + 原版两格高草**看得出来，但仍低于热带草原 `count=20` 的糊满式、保留噪声起伏，不是一整片草毯。**不要花**（不列 `flower_plains`／`flower_meadow`），也不生成树、矿石或其它地物。**我们的小型草（树）先不做**，巨型草群系也留到后面。可用 `/execute in` 测试。
+
+#### 贴图现状
+
+**贴图**：花粉方块那张就是定稿（没有另一张手画版）；孢子与尘埃粒子也是自定义，门为橡木门占位、堵着的一侧暂用原版橡木木板侧面纹理，未实现内容的贴图后期再画。
+
+#### 花粉精灵行为设计（仅设计，未写码）
+
+**花粉精灵行为设计（仅设计，未写码）**：以悦灵为基底（brain/Activity 体系，不是老式 GoalSelector），不抄采蜜授粉／蜂巢产蜜那套；模型与贴图由作者单独做，这里只记 AI 口径。接现成的光照 API（`register`/`remove`、`levelKeyOf`、`shouldTickSource`、`waterSensitiveLevel`），守住「按格不按实体」「只走 `checkBlock` 正门」「静止零开销」；夜出昼归读**草下维度自己的时间**（有 skylight）。
+
+**未驯服**：夜里在**以自己巢坐标为中心**、半径可配置的固定范围活动；有玩家路过就主动在玩家周围盘旋（移动火把）。玩家**手持水桶**或**声誉过低**则躲避——声誉是随玩家存档持久化的玩家级计数，破坏巢／伤害精灵扣分、缓慢恢复，阈值／幅度／恢复速率全配置可调，低声誉躲避比水桶躲得更远。行为优先级 **躲避 > 入住 > 消散 > 盘旋**；「日出消散」和「遇水即化」是**死亡方式**，不插进行为表。白天有巢归巢、无巢日出消散；**未驯服的遇水即化（死亡）**：含雨雪、玩家倒的水、水体；雨天算但会**归巢躲雨**，白天在 Bees 数据层里的安全；玩家倒水弄死精灵算「伤害精灵」扣声誉。一巢**最多 3 只**；巢被破坏（装瓶除外）时精灵围原址、伴 BREAK 尘埃，在**原位同朝向**变出一个**空巢**；装瓶把精灵全带走、不算破坏扣声誉、自然不重放。无家可归的优先入住周围未满的巢；巢未满时里面（空巢则周围）随机一只**分裂成两个幼年**：1→2、幼年占位、仅夜间低频带冷却、一只回自己原来的巢一只入住；幼年 7 光不可分裂，成长时长配置可调，长大后全恢复。3 只上限自然收住循环。消散与重放空巢都用现有 `PollenDustFx.Mode.BREAK` 尘埃。
+
+**驯服与瓶装**：两条路并存——**驯服的**才能用玻璃瓶直接装成新物品 `pollen_sprite_bottle`（瓶装花粉精灵 / Bottled Pollen Sprite，发光 10，作为**非方块物品例外**进手持光表、走按 Item 缓存）；**未驯服的**只能**连巢一起装**＝现有 `pollen_bottle`，Bees 占用随瓶搬运。驯服＝手持花粉／种子喂食（次数、失败率、具体物品等落地再定），状态存**实体 NBT**、归巢／装瓶倒出／跨维度／重启全保留，分裂幼年不继承。**驯服的不归巢**、不进 Bees 占用层（所以单装不会留幽灵占用）、**另立完整行为集**、不和未驯服一套 AI、都不参与「入住未满巢」与「被分裂选中」；白天做什么、躲避规则、独立 AI 细节都**后面单独定**。
+
+**光与亮，两层独立**：环境光走虚拟表——成体 **15**、幼年 **7**、瓶装精灵物品 **10**；已驯服专属的水下熄灭把有效等级归 0、撤表、走 `checkBlock`、视觉也暗，**不杀精灵**。**全身自发光**（末影人眼睛式「看上去亮」、不照亮环境、纯材质渲染层）**全体精灵都要**：成体、幼年、已驯服、未驯服统一带；**入水后自发光降一档**，只是渲染档位下调，不写表、不走撤销。自发光档位表具体值、入水判定用窄流体口径还是宽口径、未驯服化掉那一瞬是否降档，落地再裁。
+
+#### 下一步与构建
+
+**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵实体与上述 AI（模型贴图由作者做）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
+
+**构建**：`./gradlew build`，GitHub Actions 在 push / PR / 手动触发时做轻量编译（约 1 分钟）。编译绿只代表 Java 能编，数据包、模型贴图与地形错误必须进游戏才能发现。
+
 ## License
 
 **GPL-3.0-or-later.** See [LICENSE](LICENSE).
@@ -519,41 +652,3 @@ will be licensed separately.
 
 - Source: https://github.com/wjx-cookie/UnderGrass
 - Issues: https://github.com/wjx-cookie/UnderGrass/issues
-
----
-
-### 中文说明
-
-本项目是 **草方块里的微观世界**（玩家缩小进入一块草方块内部），不是地下/洞穴世界，尚未发布。
-
-采用 Architectury 多加载器结构：`common/` 放共用逻辑，`fabric/` 与 `neoforge/` 各放入口与平台适配；模组 ID 与 Java 包名均为 `undergrass`。
-
-**当前可用**：骨粉右键原版两格高草 3 次变成「缩小之门」（粒子 8/24/64、每 5 分钟 -1、归 0 变回高草）；**主世界与 `undergrass:undergrass` 同一套转换机制**；门按原版门惯例只有下半格掉落自身，无合成配方。**单侧通行（任意门式）**：门只从一边进，另一边堵着——门板对侧（`facing` 所指一侧）恒有一块**近乎零厚度（1px）的背板平面**，从那侧看是木板墙、永远走不进来；从门板侧开门能走进门格，但被背板挡住穿不到另一边。背板碰撞加在 `getShape`/`getCollisionShape`/`getInteractionShape` 上，但**不挤占门格内部空间**；**4 条薄侧面门框**与中心面同处这 1px 层内，模型拆成 5 块**互不重叠**的几何、严格落在 16³ 方块格内——**不突出方块格之外**，也没有共面覆盖导致的 z-fighting 闪烁；只做视觉、不进碰撞。门板与开关、掉落行为保持原版。**堵着的一侧暂用原版橡木木板侧面纹理占位**（`shrink_door_back` 模型）。**两两绑定与传送已做**：首次开门才在另一维度（主世界 ↔ `undergrass:undergrass`）生成对应门并一对一绑定，随世界存档持久化；破坏任一门，另一门一并移除、门物品**掉在破坏者脚边**（爆炸／命令／区块卸载等无玩家破坏则散在被破坏方周围）。开门本身不传送，**玩家自己走进打开的门格才传**，保留「要不要过去」的选择权。每 5 tick 对账发现消失的门，不为每种破坏路径单写注入点。门内看见另一边与**透过门交互都已做**：服务端用「眼位 + 视线向量 × 背板平面」求交算出准星在画面里的局部 UV，**只**在对准画面里那扇小门时转发到另一维度的绑定门、开／关它（原版 `DoorBlock.setOpen`，本侧补音效）；画面其余区域一律放行，本门照常开关。「隔门摆弄对面方块」的通用转发试过并撤掉了，容器菜单与实体交互也不做（需要远端 Level 的玩家代理或第二客户端世界）。纯服务端射线判定，不写自定义包、不碰渲染管线。
-
-**沉浸式观感**（最终档＝单层实时窗口 + 每门一张「上次拍的图」处理门中门，整体挂配置开关）：服务端与数据层、客户端渲染钩子都已接上，仍需本地 `runClient` 实测观感（CI 只编译 Java）。**绘制时视线剔除**：候选门来自同步缓存的端点表，先做**玩家背后剔除**（视线单位向量点乘「玩家→门中心」，≤0 说明在身后，与 `Entity.getLookAngle` 同一约定），再按距离、视线漏斗、单侧通行、原版 `Frustum` 收窄；相机脏标记（跨格／转头）才重算，静止复用缓存。服务端强加载票的漏斗**故意不跟着转头**，否则票会随视角抖动。**离屏画面纹理**：每帧画面上传一次 `DynamicTexture`、用 `RenderType.textSeeThrough` 采样，**不自建 RenderTarget 把第二个世界再渲一遍**——这正是「对面只渲染不走时刻表」省掉的最大一块。**屏幕坐标对齐 UV**：quad 的 UV 按相机横移与俯仰平移，照片跟着视角对上有视差，不是墙上贴死图；这是 CPU 侧推导、不是自定义 GLSL，真正的 `gl_FragCoord` 屏幕采样留作后续升级。**门中门贴图接上**：窗口中央一个更小的子 quad 采样对门自己的历史帧、按第二层衰减，不递归、不要 stencil／层数上限；没有历史帧就保留木板墙。每帧画面现在带**拍摄时的 yaw/pitch**，采样也有深度视差，小门里的视角按「当前相机 − 拍摄位姿」再校正一次 UV——**之前是固定 UV 死图，视角不对，这轮改对了近似**。诚实边界：它仍是一张合成的低分辨率冻结帧，不是真的把第二个世界渲一遍，所以是近似正确而非物理精确。实时层帧只对附近有玩家的门低频刷新、只在内存里随同步包发、不写存档；历史帧才持久化并在每次穿越时覆盖。`config/undergrass-portal.properties` 自读、不引配置库，主开关只降视觉（关掉退回木板墙 + 原版维度切换），绑定／破坏联动／传送／维度入口一律不关。对面**只加载不走时刻表**：按漏斗逐区块打半径 0 的强加载票（full-chunk 33 级；漏斗先把方块坐标折成区块再走，`load_radius`／`halo`／横向张开一律以**区块**为单位），光照齐全但实体与方块实体不 tick；票按漏斗**差量增删 + 滞留**：`funnel_hold_ticks`（默认 200）内命中只续期、不增删，只有长时间没再被需要的区块才退出；客户端视图集有对应的 `VIEW_HOLD_MILLIS` 滞留；帧上传按**内容哈希 + 尺寸**判定（同步包再来一次本身不重传），客户端缓存版本只在端点／开关变化时才升，实时帧刷新不会冲掉视图滞留——转头／小幅走动都是命中缓存、几乎零开销，绘制时 `Frustum.isVisible` 仍兜底所以短暂复用旧集合不会画出身后的门。整包替换时会顺手清掉已解绑门的纹理；关掉 `immersive` 会立刻整批撤票，再打开不会复用已过期的票。**可选的半走时**（`half_tick=true`）：对面票半径从 0（33 级）升到 1（32 级，block-ticking），方块实体与计划刻能跑、实体仍不 tick；切换该选项会先按旧半径整批撤干净再按新半径加。这是独立的性能／玩法选项，不再挂任何交互兜底的名义。每扇门各存一张小 RGBA 帧，首次绑定与每次穿越时覆盖（＝上次离开时看到的画面），随同一个同步包下发、客户端按门 key 缓存。
-
-**花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
-
-**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。**兼容回退（零运行时新增依赖）**：启动时用 Architectury 平台 API 检测一次模组列表，结果三态并在日志打一行——`ACTIVE`（自己管手持发光物品光源）／`DELEGATED`（检测到 `lambdynlights` 之类移动光源库 → **只把「玩家手持光源」那一段交给它**：我们不再登记手持光源，但虚拟光表、两处 mixin、唯一正门全部保留，花粉精灵仍走自己的光照链路；交出去的只是「物品手持」这一件通用能力，不搬玩法语义）／`DISABLED`（检测到 Starlight/Phosphor 类引擎替换或名单内不兼容模组：两处 mixin 注入短路、表不 tick 不 flush、不做周期性 checkBlock、已登记光源全撤销）。关链路的第一个 tick 还会把整张表通过唯一正门 `checkBlock` 一次性撤销发掉，客户端不会残留已收到的 15 级光包 / B 值。mixin 注入改 `defaultRequire: 0`，引擎被替换不再启动崩溃；`config/undergrass-light.properties` 自读、不引配置库，可配 `mode`（auto/off/force）、`incompatible_mods`／`dynamic_light_mods` 两个可编辑名单及少量开关，加新模组不用重新编译。**交给库会不会有玩法差异？** 手持光源那一段不会：玩家视角照样照亮周围，门／传送／绑定一律不动，只是每个物品的等级与刷新频率由库的口径定，不一定和 `LuminousItems` 逐位一致。**但精灵的光如果也交出去，会**——它不是「实体所在格放个光」这种通用能力，而是绑着固定三档（成体 15／幼年 7／瓶装 10）、只已驯服的水下熄灭（归 0 撤表、视觉变暗、不杀精灵）、结群聚合迟滞（R=2 内满 4 只合成代表格）、远处降频、未驯服遇水即化时的撤表，以及另一层「全身自发光入水降一档」的纯渲染层。通用动态光库不懂这些，交出去就等于悄悄丢掉水下规则、档位与聚合行为，或者要写一层比保留光表更复杂的适配层。所以 `DELEGATED` 特意保留虚拟光表，让精灵将来的行为在两个加载器上完全一致。编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
-
-**模组菜单里的配置屏幕**：只暴露**有用的设置项**＝功能开关、可接管策略、明显的性能档、会改变玩法的开关；内部常量（漏斗余量、快照尺寸、视差／衰减系数、滞留与对账周期、掉落散布、归属窗口等）留在代码里，不在屏幕上堆一排没人动的数字。屏幕用原版 GUI 组件自绘，直接读写两个 properties 文件，每页 8 行、可翻页、可恢复本页默认、可保存；保存后门配置立刻 reload，光照检测在启动期做，标题里标注「光照项需重启生效」。`ConfigOptions` 是唯一清单，加一行屏幕就多一行。
-- **NeoForge**：用内置的 `IConfigScreenFactory` 扩展点，在客户端 dist 注册，模组列表里直接出现配置按钮，不需要任何外部库。
-- **Fabric**：Mod Menu **自动探测的是 mod 条目与 `custom.modmenu` 元数据，不是配置项**；要齿轮按钮得有 `modmenu` entrypoint 实现 `ModMenuApi`。`fabric.mod.json` 声明该 entrypoint，`com.terraformersmc:modmenu:11.0.5` 是 **`modCompileOnly`（编译期／运行时可选）**，装了 Mod Menu 就由它提供真正的接口、没装时该入口根本不读；不新增运行时依赖，也不列进 `depends`。
-
-屏幕里共 13 项：光照 `mode`／`incompatible_mods`／`dynamic_light_mods`／`held_item_light`／`water_extinction`；门 `immersive`／`view_culling`／`door_in_door_snapshots`／`load_radius`／`snapshot_refresh_ticks`／`half_tick`／`teleport_enabled`，全部真接线、加载时夹紧。
-
-**维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**第一个群系「短草草甸」`undergrass:short_grass_meadow` 已做进去**，维度固定群系源从 `minecraft:the_void` 换成它，中英语言键齐。命名按原版构词（具体植被方块名 + 标准地貌词，对齐「向日葵平原」「樱花林」），不是诗意名。群系的气候、雕刻、降水、刷怪**跟原版平原差不多**：`downfall=0.4`／`temperature=0.8`／`has_precipitation=true`、三条原版 air carver、以及平原那整套 creature／monster／ambient／underground_water_creature 刷怪表；**天空不改色（用原版）**——effects 里只留原版洞穴氛围音，不写 `sky_color`／`fog_color`／`water_color`／`water_fog_color`，颜色全交给原版默认（按温度算）。植被只有两张自家 id 的草贴片、以原版放置配置为底：`undergrass:short_grass_patch`＝`minecraft:patch_grass_plain`（`minecraft:patch_grass`、noise-threshold count **16/9**、`WORLD_SURFACE_WG`），`undergrass:tall_grass_patch`＝`minecraft:patch_tall_grass`（`rarity_filter` chance **3**、`MOTION_BLOCKING`）。两者都从原版平原／草甸值（10/5、chance 5）**上调**，让**大量原版短草 + 原版两格高草**看得出来，但仍低于热带草原 `count=20` 的糊满式、保留噪声起伏，不是一整片草毯。**不要花**（不列 `flower_plains`／`flower_meadow`），也不生成树、矿石或其它地物。**我们的小型草（树）先不做**，巨型草群系也留到后面。可用 `/execute in` 测试。
-
-**贴图**：花粉方块那张就是定稿（没有另一张手画版）；孢子与尘埃粒子也是自定义，门为橡木门占位、堵着的一侧暂用原版橡木木板侧面纹理，未实现内容的贴图后期再画。
-
-**花粉精灵行为设计（仅设计，未写码）**：以悦灵为基底（brain/Activity 体系，不是老式 GoalSelector），不抄采蜜授粉／蜂巢产蜜那套；模型与贴图由作者单独做，这里只记 AI 口径。接现成的光照 API（`register`/`remove`、`levelKeyOf`、`shouldTickSource`、`waterSensitiveLevel`），守住「按格不按实体」「只走 `checkBlock` 正门」「静止零开销」；夜出昼归读**草下维度自己的时间**（有 skylight）。
-
-**未驯服**：夜里在**以自己巢坐标为中心**、半径可配置的固定范围活动；有玩家路过就主动在玩家周围盘旋（移动火把）。玩家**手持水桶**或**声誉过低**则躲避——声誉是随玩家存档持久化的玩家级计数，破坏巢／伤害精灵扣分、缓慢恢复，阈值／幅度／恢复速率全配置可调，低声誉躲避比水桶躲得更远。行为优先级 **躲避 > 入住 > 消散 > 盘旋**；「日出消散」和「遇水即化」是**死亡方式**，不插进行为表。白天有巢归巢、无巢日出消散；**未驯服的遇水即化（死亡）**：含雨雪、玩家倒的水、水体；雨天算但会**归巢躲雨**，白天在 Bees 数据层里的安全；玩家倒水弄死精灵算「伤害精灵」扣声誉。一巢**最多 3 只**；巢被破坏（装瓶除外）时精灵围原址、伴 BREAK 尘埃，在**原位同朝向**变出一个**空巢**；装瓶把精灵全带走、不算破坏扣声誉、自然不重放。无家可归的优先入住周围未满的巢；巢未满时里面（空巢则周围）随机一只**分裂成两个幼年**：1→2、幼年占位、仅夜间低频带冷却、一只回自己原来的巢一只入住；幼年 7 光不可分裂，成长时长配置可调，长大后全恢复。3 只上限自然收住循环。消散与重放空巢都用现有 `PollenDustFx.Mode.BREAK` 尘埃。
-
-**驯服与瓶装**：两条路并存——**驯服的**才能用玻璃瓶直接装成新物品 `pollen_sprite_bottle`（瓶装花粉精灵 / Bottled Pollen Sprite，发光 10，作为**非方块物品例外**进手持光表、走按 Item 缓存）；**未驯服的**只能**连巢一起装**＝现有 `pollen_bottle`，Bees 占用随瓶搬运。驯服＝手持花粉／种子喂食（次数、失败率、具体物品等落地再定），状态存**实体 NBT**、归巢／装瓶倒出／跨维度／重启全保留，分裂幼年不继承。**驯服的不归巢**、不进 Bees 占用层（所以单装不会留幽灵占用）、**另立完整行为集**、不和未驯服一套 AI、都不参与「入住未满巢」与「被分裂选中」；白天做什么、躲避规则、独立 AI 细节都**后面单独定**。
-
-**光与亮，两层独立**：环境光走虚拟表——成体 **15**、幼年 **7**、瓶装精灵物品 **10**；已驯服专属的水下熄灭把有效等级归 0、撤表、走 `checkBlock`、视觉也暗，**不杀精灵**。**全身自发光**（末影人眼睛式「看上去亮」、不照亮环境、纯材质渲染层）**全体精灵都要**：成体、幼年、已驯服、未驯服统一带；**入水后自发光降一档**，只是渲染档位下调，不写表、不走撤销。自发光档位表具体值、入水判定用窄流体口径还是宽口径、未驯服化掉那一瞬是否降档，落地再裁。
-
-**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵实体与上述 AI（模型贴图由作者做）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
-
-**构建**：`./gradlew build`，GitHub Actions 在 push / PR / 手动触发时做轻量编译（约 1 分钟）。编译绿只代表 Java 能编，数据包、模型贴图与地形错误必须进游戏才能发现。
