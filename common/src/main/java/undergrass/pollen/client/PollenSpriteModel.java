@@ -1,10 +1,14 @@
 package undergrass.pollen.client;
 
-import net.minecraft.client.model.AllayModel;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.client.model.geom.builders.CubeDeformation;
+import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.model.geom.builders.MeshDefinition;
+import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -12,10 +16,12 @@ import undergrass.entity.PollenSprite;
 
 /**
  * 花粉精灵模型：暂时借用悦灵的外形与**动画**，几何 / 贴图 / 动画常量都是
- * 复制而非引用 —— 不引用 minecraft:allay 的模型层或贴图路径。
+ * 复制而非引用 —— 不引用 minecraft:allay 的模型层、贴图路径，也不再调用
+ * AllayModel.createBodyLayer()。
  *
- * 几何：createBodyLayer() 直接取 1.21.1 AllayModel.createBodyLayer()，烘到
- * 自家 undergrass:pollen_sprite 层，零手写 CubeListBuilder 常量。
+ * 几何：createBodyLayer() 逐字复制 1.21.1 AllayModel#createBodyLayer 的
+ * 七个部件与 UV / CubeDeformation / PartPose，烘到自家
+ * undergrass:pollen_sprite 层；这样换正式模型时只改这一个方法。
  * 动画：setupAnim 逐字复制 1.21.1 AllayModel#setupAnim 的飞行主路径（头随视线、
  * 翅膀摆动、身体前倾、悬浮起伏、手臂摆动），连浮点常量都保持原值。
  * 悦灵特有的三套状态（跳舞 isDancing、旋转 isSpinning/getSpinningProgress、
@@ -49,9 +55,42 @@ public final class PollenSpriteModel extends HierarchicalModel<PollenSprite> {
         this.leftWing = this.body.getChild("left_wing");
     }
 
-    /** 复制（而非引用）悦灵几何：注册到 undergrass:pollen_sprite 模型层。 */
+    /**
+     * 1.21.1 AllayModel#createBodyLayer，逐字复制（常量、UV、pose 全原值）：
+     * root(23.5) → head(0,0) / body(0,10)+(0,16) → 双臂(23,0)(23,6)、
+     * 双翼(16,14)；纹理 32×32。不是手写仿形，也不再运行时调原版方法。
+     */
     public static LayerDefinition createBodyLayer() {
-        return AllayModel.createBodyLayer();
+        MeshDefinition meshdefinition = new MeshDefinition();
+        PartDefinition partdefinition = meshdefinition.getRoot();
+        PartDefinition partdefinition1 = partdefinition.addOrReplaceChild("root",
+                CubeListBuilder.create(), PartPose.offset(0.0F, 23.5F, 0.0F));
+        partdefinition1.addOrReplaceChild("head",
+                CubeListBuilder.create().texOffs(0, 0)
+                        .addBox(-2.5F, -5.0F, -2.5F, 5.0F, 5.0F, 5.0F, new CubeDeformation(0.0F)),
+                PartPose.offset(0.0F, -3.99F, 0.0F));
+        PartDefinition partdefinition2 = partdefinition1.addOrReplaceChild("body",
+                CubeListBuilder.create()
+                        .texOffs(0, 10).addBox(-1.5F, 0.0F, -1.0F, 3.0F, 4.0F, 2.0F, new CubeDeformation(0.0F))
+                        .texOffs(0, 16).addBox(-1.5F, 0.0F, -1.0F, 3.0F, 5.0F, 2.0F, new CubeDeformation(-0.2F)),
+                PartPose.offset(0.0F, -4.0F, 0.0F));
+        partdefinition2.addOrReplaceChild("right_arm",
+                CubeListBuilder.create().texOffs(23, 0)
+                        .addBox(-0.75F, -0.5F, -1.0F, 1.0F, 4.0F, 2.0F, new CubeDeformation(-0.01F)),
+                PartPose.offset(-1.75F, 0.5F, 0.0F));
+        partdefinition2.addOrReplaceChild("left_arm",
+                CubeListBuilder.create().texOffs(23, 6)
+                        .addBox(-0.25F, -0.5F, -1.0F, 1.0F, 4.0F, 2.0F, new CubeDeformation(-0.01F)),
+                PartPose.offset(1.75F, 0.5F, 0.0F));
+        partdefinition2.addOrReplaceChild("right_wing",
+                CubeListBuilder.create().texOffs(16, 14)
+                        .addBox(0.0F, 1.0F, 0.0F, 0.0F, 5.0F, 8.0F, new CubeDeformation(0.0F)),
+                PartPose.offset(-0.5F, 0.0F, 0.6F));
+        partdefinition2.addOrReplaceChild("left_wing",
+                CubeListBuilder.create().texOffs(16, 14)
+                        .addBox(0.0F, 1.0F, 0.0F, 0.0F, 5.0F, 8.0F, new CubeDeformation(0.0F)),
+                PartPose.offset(0.5F, 0.0F, 0.6F));
+        return LayerDefinition.create(meshdefinition, 32, 32);
     }
 
     @Override
