@@ -81,7 +81,11 @@ separate layer, `pollen_sprite_emissive.png`; the bottled item uses
 `ModelPart` (or via an entity model loader). For now it **copies, not references**,
 the vanilla allay: `PollenSpriteModel.createBodyLayer()` takes
 `AllayModel.createBodyLayer()` verbatim and bakes it into our own
-`undergrass:pollen_sprite` model layer, while `pollen_sprite.png`,
+`undergrass:pollen_sprite` model layer; `setupAnim()` likewise copies 1.21.1
+`AllayModel#setupAnim`'s **flying animation** (head tracking, wing beats, body
+tilt, hovering bob, arm swing) with the same constants, while the allay-only
+dance / spin / held-item states degrade to `false` / `0`. The render type
+(`entityTranslucent`) is the allay's too. `pollen_sprite.png`,
 `pollen_sprite_emissive.png` and `pollen_sprite_emissive_dim.png` are full copies
 of the allay sheet under our own namespace. No `minecraft:` path is referenced.
 The model class goes under
@@ -600,7 +604,7 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 
 - **编译期依赖**（仅 Fabric 的 [Mod Menu](https://modrinth.com/mod/modmenu) API，运行时可选）三处：[`fabric/build.gradle`](fabric/build.gradle) 的 `dependencies { }` 里 `modCompileOnly "com.terraformersmc:modmenu:$rootProject.modmenu_version"`、同文件 `repositories { }` 里的 [Terraformers maven](https://maven.terraformersmc.com/releases/)、根 [`gradle.properties`](gradle.properties) 的 `modmenu_version = 11.0.5`；配套声明在 [`fabric/src/main/resources/fabric.mod.json`](fabric/src/main/resources/fabric.mod.json) 的 `entrypoints.modmenu` 与 `custom.modmenu`。不进 `depends`、不新增运行时依赖；NeoForge 侧一行依赖都不用。
 - **双端共用资源一律放** [`common/src/main/resources/assets/undergrass/`](common/src/main/resources/assets/undergrass/)：`models/block/`、`models/item/`（模型 json），`textures/block/`、`textures/item/`、`textures/particle/`（贴图），`blockstates/`、`particles/`、`lang/`；数据包文件放 [`common/src/main/resources/data/undergrass/`](common/src/main/resources/data/undergrass/) 与 [`data/minecraft/tags/`](common/src/main/resources/data/minecraft/tags/)。
-- **花粉精灵**（未实现）贴图新建 `textures/entity/`，如 `pollen_sprite.png`、自发光层 `pollen_sprite_emissive.png`；瓶装物品用 `textures/item/pollen_sprite_bottle.png` + `models/item/pollen_sprite_bottle.json`。**实体模型不是 `models/block` 那种 json**，1.21.1 用 Java 的 `ModelPart` 搭层级（或实体模型加载器），模型／渲染器类放 `common/.../pollen/client/`；**几何不是手写**：`PollenSpriteModel.createBodyLayer()` 直接取原版 `AllayModel.createBodyLayer()` 烘到自家 `undergrass:pollen_sprite` 模型层，三张贴图整份复制进 `textures/entity/`，不引用任何 `minecraft:` 路径。渲染器注册分别挂 Fabric 客户端入口与 NeoForge 客户端入口——贴图共用、只有注册分端，和现有粒子提供者分工一致。
+- **花粉精灵**（未实现）贴图新建 `textures/entity/`，如 `pollen_sprite.png`、自发光层 `pollen_sprite_emissive.png`；瓶装物品用 `textures/item/pollen_sprite_bottle.png` + `models/item/pollen_sprite_bottle.json`。**实体模型不是 `models/block` 那种 json**，1.21.1 用 Java 的 `ModelPart` 搭层级（或实体模型加载器），模型／渲染器类放 `common/.../pollen/client/`；**几何与动画都不是手写**：`PollenSpriteModel.createBodyLayer()` 直接取原版 `AllayModel.createBodyLayer()` 烘到自家 `undergrass:pollen_sprite` 模型层，`setupAnim()` 逐字复制 1.21.1 `AllayModel#setupAnim` 的**飞行动画**（头随视线、翅膀摆动、身体前倾、悬浮起伏、手臂摆动）与原值常量，悦灵特有的跳舞／旋转／持物状态退化为 `false`／`0`；渲染类型也照原版 `entityTranslucent`。三张贴图整份复制进 `textures/entity/`，不引用任何 `minecraft:` 路径。渲染器注册分别挂 Fabric 客户端入口与 NeoForge 客户端入口——贴图共用、只有注册分端，和现有粒子提供者分工一致。
 
 #### 缩小之门与传送
 

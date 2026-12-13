@@ -5,42 +5,48 @@ import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import undergrass.entity.PollenSprite;
 
 /**
- * 花粉精灵模型：暂时借用悦灵的外形，**几何直接取原版悦灵的 LayerDefinition**
- * 注册到我们自己的模型层，贴图整份复制成 undergrass 自己的资源，
- * 不引用 minecraft:allay 的模型层或贴图路径。日后换正式模型只改这个类。
+ * 花粉精灵模型：暂时借用悦灵的外形与**动画**，几何 / 贴图 / 动画常量都是
+ * 复制而非引用 —— 不引用 minecraft:allay 的模型层或贴图路径。
  *
- * 这里没有重写任何 CubeListBuilder 常量：悦灵模型的 UV / 部件 / pose 全部
- * 由 AllayModel.createBodyLayer() 原样提供，避免手写几何走样。
+ * 几何：createBodyLayer() 直接取 1.21.1 AllayModel.createBodyLayer()，烘到
+ * 自家 undergrass:pollen_sprite 层，零手写 CubeListBuilder 常量。
+ * 动画：setupAnim 逐字复制 1.21.1 AllayModel#setupAnim 的飞行主路径（头随视线、
+ * 翅膀摆动、身体前倾、悬浮起伏、手臂摆动），连浮点常量都保持原值。
+ * 悦灵特有的三套状态（跳舞 isDancing、旋转 isSpinning/getSpinningProgress、
+ * 持物 getHoldingItemAnimationProgress）我们的精灵没有，退化为 false / 0，
+ * 公式结构保留，以后要接只改状态量。
+ * 渲染类型也照原版构造：super(RenderType::entityTranslucent)。
  */
 public final class PollenSpriteModel extends HierarchicalModel<PollenSprite> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
             ResourceLocation.fromNamespaceAndPath("undergrass", "pollen_sprite"), "main");
 
+    private static final float DEG_TO_RAD = (float) (Math.PI / 180.0);
+
+    // 部件层级严格照原版：root / head / body / body.{right_arm,left_arm,right_wing,left_wing}
     private final ModelPart root;
     private final ModelPart head;
+    private final ModelPart body;
+    private final ModelPart rightArm;
+    private final ModelPart leftArm;
     private final ModelPart rightWing;
     private final ModelPart leftWing;
 
-    /** 烘焙出来的是悦灵那一套部件名，按名字取；名字意外变化时退化为整体，不崩。 */
     public PollenSpriteModel(ModelPart baked) {
-        this.root = baked;
-        ModelPart body = part(baked, "body");
-        this.head = part(body, "head");
-        this.rightWing = part(body, "right_wing");
-        this.leftWing = part(body, "left_wing");
-    }
-
-    private static ModelPart part(ModelPart from, String name) {
-        try {
-            return from.getChild(name);
-        } catch (RuntimeException ignored) {
-            return from;
-        }
+        super(RenderType::entityTranslucent);
+        this.root = baked.getChild("root");
+        this.head = this.root.getChild("head");
+        this.body = this.root.getChild("body");
+        this.rightArm = this.body.getChild("right_arm");
+        this.leftArm = this.body.getChild("left_arm");
+        this.rightWing = this.body.getChild("right_wing");
+        this.leftWing = this.body.getChild("left_wing");
     }
 
     /** 复制（而非引用）悦灵几何：注册到 undergrass:pollen_sprite 模型层。 */
@@ -53,14 +59,41 @@ public final class PollenSpriteModel extends HierarchicalModel<PollenSprite> {
         return root;
     }
 
-    /** 动画按悦灵的要点：头随视线、翅膀按飞行节奏摆。 */
+    /**
+     * 1.21.1 AllayModel#setupAnim 的飞行主路径，逐字复制：
+     * 悬浮 / 翅膀 / 身体 / 手臂 / 头部都按悦灵的节奏动，不是自编动画。
+     */
     @Override
     public void setupAnim(PollenSprite entity, float limbSwing, float limbSwingAmount,
                           float ageInTicks, float netHeadYaw, float headPitch) {
-        head.xRot = headPitch * 0.017453292F;
-        head.yRot = netHeadYaw * 0.017453292F;
-        float flap = Mth.cos(ageInTicks * 0.6F) * 0.45F;
-        rightWing.zRot = -flap;
-        leftWing.zRot = flap;
+        root().getAllParts().forEach(ModelPart::resetPose);
+
+        float f = ageInTicks * 20.0F * DEG_TO_RAD + limbSwing;
+        float f1 = Mth.cos(f) * (float) Math.PI * 0.15F + limbSwingAmount;
+        float f3 = ageInTicks * 9.0F * DEG_TO_RAD;
+        float f4 = Math.min(limbSwingAmount / 0.3F, 1.0F);
+        float f5 = 1.0F - f4;
+        // 悦灵的 getHoldingItemAnimationProgress：我们不持物，恒 0
+        float f6 = 0.0F;
+        // 跳舞 / 旋转分支不适用，恒走非跳舞分支
+        head.xRot = headPitch * DEG_TO_RAD;
+        head.yRot = netHeadYaw * DEG_TO_RAD;
+
+        rightWing.xRot = 0.43633232F * (1.0F - f4);
+        rightWing.yRot = (float) (-Math.PI / 4) + f1;
+        leftWing.xRot = 0.43633232F * (1.0F - f4);
+        leftWing.yRot = (float) (Math.PI / 4) - f1;
+        body.xRot = f4 * (float) (Math.PI / 4);
+        float f12 = f6 * Mth.lerp(f4, (float) (-Math.PI / 3), -1.134464F);
+        root.y = root.y + (float) Math.cos((double) f3) * 0.25F * f5;
+        rightArm.xRot = f12;
+        leftArm.xRot = f12;
+        float f13 = f5 * (1.0F - f6);
+        float f14 = 0.43633232F
+                - Mth.cos(f3 + (float) (Math.PI * 3.0 / 2.0)) * (float) Math.PI * 0.075F * f13;
+        leftArm.zRot = -f14;
+        rightArm.zRot = f14;
+        rightArm.yRot = 0.27925268F * f6;
+        leftArm.yRot = -0.27925268F * f6;
     }
 }
