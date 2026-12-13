@@ -1,23 +1,21 @@
 package undergrass.pollen.client;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.model.AllayModel;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import undergrass.entity.PollenSprite;
 
 /**
- * 花粉精灵模型：暂时借用悦灵的外形，**几何自写、贴图整份复制**，
- * 不引用 minecraft:allay 的模型层或贴图路径。贴图是 32×32 的蓝色渐变，
- * 各部件 UV 都落在不透明区域；日后换成正式模型只改这个类。
+ * 花粉精灵模型：暂时借用悦灵的外形，**几何直接取原版悦灵的 LayerDefinition**
+ * 注册到我们自己的模型层，贴图整份复制成 undergrass 自己的资源，
+ * 不引用 minecraft:allay 的模型层或贴图路径。日后换正式模型只改这个类。
+ *
+ * 这里没有重写任何 CubeListBuilder 常量：悦灵模型的 UV / 部件 / pose 全部
+ * 由 AllayModel.createBodyLayer() 原样提供，避免手写几何走样。
  */
 public final class PollenSpriteModel extends HierarchicalModel<PollenSprite> {
     public static final ModelLayerLocation LAYER = new ModelLayerLocation(
@@ -28,36 +26,26 @@ public final class PollenSpriteModel extends HierarchicalModel<PollenSprite> {
     private final ModelPart rightWing;
     private final ModelPart leftWing;
 
-    public PollenSpriteModel(ModelPart root) {
-        this.root = root;
-        this.head = root.getChild("body").getChild("head");
-        this.rightWing = root.getChild("body").getChild("right_wing");
-        this.leftWing = root.getChild("body").getChild("left_wing");
+    /** 烘焙出来的是悦灵那一套部件名，按名字取；名字意外变化时退化为整体，不崩。 */
+    public PollenSpriteModel(ModelPart baked) {
+        this.root = baked;
+        ModelPart body = part(baked, "body");
+        this.head = part(body, "head");
+        this.rightWing = part(body, "right_wing");
+        this.leftWing = part(body, "left_wing");
     }
 
-    /** 32×32 贴图，与复制过来的悦灵贴图一致。 */
+    private static ModelPart part(ModelPart from, String name) {
+        try {
+            return from.getChild(name);
+        } catch (RuntimeException ignored) {
+            return from;
+        }
+    }
+
+    /** 复制（而非引用）悦灵几何：注册到 undergrass:pollen_sprite 模型层。 */
     public static LayerDefinition createBodyLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        PartDefinition root = mesh.getRoot();
-        PartDefinition body = root.addOrReplaceChild("body", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-2.5F, -3.0F, -1.5F, 5.0F, 6.0F, 3.0F),
-                PartPose.offset(0.0F, 17.0F, 0.0F));
-        body.addOrReplaceChild("head", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-3.0F, -6.0F, -3.0F, 6.0F, 6.0F, 6.0F),
-                PartPose.ZERO);
-        body.addOrReplaceChild("right_arm", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(-4.0F, -1.0F, -1.0F, 2.0F, 4.0F, 2.0F),
-                PartPose.ZERO);
-        body.addOrReplaceChild("left_arm", CubeListBuilder.create()
-                .texOffs(0, 0).addBox(2.0F, -1.0F, -1.0F, 2.0F, 4.0F, 2.0F),
-                PartPose.ZERO);
-        body.addOrReplaceChild("right_wing", CubeListBuilder.create()
-                .texOffs(16, 0).addBox(-5.0F, -3.0F, 1.0F, 3.0F, 5.0F, 0.5F),
-                PartPose.ZERO);
-        body.addOrReplaceChild("left_wing", CubeListBuilder.create()
-                .texOffs(16, 0).addBox(2.0F, -3.0F, 1.0F, 3.0F, 5.0F, 0.5F),
-                PartPose.ZERO);
-        return LayerDefinition.create(mesh, 32, 32);
+        return AllayModel.createBodyLayer();
     }
 
     @Override
@@ -65,6 +53,7 @@ public final class PollenSpriteModel extends HierarchicalModel<PollenSprite> {
         return root;
     }
 
+    /** 动画按悦灵的要点：头随视线、翅膀按飞行节奏摆。 */
     @Override
     public void setupAnim(PollenSprite entity, float limbSwing, float limbSwingAmount,
                           float ageInTicks, float netHeadYaw, float headPitch) {

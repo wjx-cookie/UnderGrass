@@ -1,5 +1,6 @@
 package undergrass.entity;
 
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -32,7 +33,7 @@ public final class SpriteReputation extends SavedData {
         return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY, KEY);
     }
 
-    public static SpriteReputation load(CompoundTag tag) {
+    public static SpriteReputation load(CompoundTag tag, HolderLookup.Provider registries) {
         SpriteReputation data = new SpriteReputation();
         CompoundTag values = tag.getCompound(TAG_VALUES);
         for (String key : values.getAllKeys()) {
@@ -47,7 +48,7 @@ public final class SpriteReputation extends SavedData {
     }
 
     @Override
-    public CompoundTag save(CompoundTag tag) {
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         CompoundTag values = new CompoundTag();
         for (Map.Entry<UUID, Integer> entry : this.values.entrySet()) {
             values.putInt(entry.getKey().toString(), entry.getValue());

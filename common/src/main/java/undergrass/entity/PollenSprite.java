@@ -90,10 +90,10 @@ public class PollenSprite extends PathfinderMob {
 
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(0, new AvoidGoal());
-        goalSelector.addGoal(1, new CircleGoal());
-        goalSelector.addGoal(2, new ReturnGoal());
-        goalSelector.addGoal(3, new WanderGoal());
+        goalSelector.addGoal(0, new AvoidGoal(this));
+        goalSelector.addGoal(1, new CircleGoal(this));
+        goalSelector.addGoal(2, new ReturnGoal(this));
+        goalSelector.addGoal(3, new WanderGoal(this));
     }
 
     public boolean isTamed() {
@@ -180,7 +180,8 @@ public class PollenSprite extends PathfinderMob {
     /* ---------------- 交互：驯服与瓶装 ---------------- */
 
     @Override
-    public InteractionResult interact(Player player, InteractionHand hand) {
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         Level level = level();
         if (stack.is(Items.GLASS_BOTTLE)) {
@@ -209,7 +210,7 @@ public class PollenSprite extends PathfinderMob {
             }
             return InteractionResult.SUCCESS;
         }
-        return super.interact(player, hand);
+        return super.mobInteract(player, hand);
     }
 
     /** 问卷里「手持花粉／种子喂食」的落地口径：荧石粉作花粉，加四种原版种子。 */
