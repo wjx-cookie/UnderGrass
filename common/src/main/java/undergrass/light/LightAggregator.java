@@ -14,8 +14,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * 邻近聚合，带迟滞：半径 R 内达到 N 只才合，散到 R+2 才拆；
  * 只有输出格集合或等级变化才算一次变更，避免在阈值上反复合拆。
  * 纯 Java，只在 flush 的主线程上跑。
+ *
+ * 连通聚类用空间哈希桶（桶大小 R+1，切比雪夫距离 <= R 的两点桶坐标差 <= 1，
+ * 只查 3×3×3=27 个邻桶），把邻居搜索从 O(n²) 降到 O(n·桶密度)。
  */
 public final class LightAggregator {
+    private static final int BUCKET_BITS = 21;
+    private static final long BUCKET_MASK = (1L << BUCKET_BITS) - 1;
+
     private final int mergeRadius;
     private final int splitRadius;
     private final int minSources;
@@ -28,9 +34,24 @@ public final class LightAggregator {
         this.minSources = minSources;
     }
 
+    public Set<String> levelKeys() {
+        return states.keySet();
+    }
+
+    public boolean isUnknown(String levelKey) {
+        return !states.containsKey(levelKey);
+    }
+
     /** 维度卸载时清掉该 Level 的迟滞状态，避免重新进入时拿陈旧 lastOutput 比对。 */
     public void dropLevel(String levelKey) {
         states.remove(levelKey);
+    }
+
+    /** 桶坐标低位打包；即便不同大坐标撞到同一低位，最终仍由 distance 精确判定，不会错合。 */
+    private static long bucketKey(int bx, int by, int bz) {
+        return ((bx & BUCKET_MASK) << (2 * BUCKET_BITS))
+                | ((by & BUCKET_MASK) << BUCKET_BITS)
+                | (bz & BUCKET_MASK);
     }
 
     public List<CellChange> reconcile(String levelKey, List<LightCell> cells) {
@@ -82,7 +103,17 @@ public final class LightAggregator {
             }
         }
 
-        // 2) 剩余格按 mergeRadius 做连通聚类
+        // 2) 剩余格按 mergeRadius 做连通聚类（空间哈希桶，只查 27 邻桶）
+        int bs = Math.max(1, mergeRadius + 1);
+        Map<Long, List<LightCell>> buckets = new HashMap<>();
+        for (LightCell c : cells) {
+            if (consumed.contains(c.packed())) {
+                continue;
+            }
+            long bk = bucketKey(Math.floorDiv(c.x(), bs), Math.floorDiv(c.y(), bs),
+                    Math.floorDiv(c.z(), bs));
+            buckets.computeIfAbsent(bk, k -> new ArrayList<>()).add(c);
+        }
         Set<Long> visited = new HashSet<>();
         for (LightCell cell : cells) {
             if (consumed.contains(cell.packed()) || visited.contains(cell.packed())) {
@@ -95,13 +126,26 @@ public final class LightAggregator {
             while (!queue.isEmpty()) {
                 LightCell cur = queue.poll();
                 group.add(cur);
-                for (LightCell other : cells) {
-                    if (consumed.contains(other.packed()) || visited.contains(other.packed())) {
-                        continue;
-                    }
-                    if (distance(cur, other) <= mergeRadius) {
-                        visited.add(other.packed());
-                        queue.add(other);
+                int bx = Math.floorDiv(cur.x(), bs);
+                int by = Math.floorDiv(cur.y(), bs);
+                int bz = Math.floorDiv(cur.z(), bs);
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dy = -1; dy <= 1; dy++) {
+                        for (int dz = -1; dz <= 1; dz++) {
+                            List<LightCell> cand = buckets.get(bucketKey(bx + dx, by + dy, bz + dz));
+                            if (cand == null) {
+                                continue;
+                            }
+                            for (LightCell other : cand) {
+                                if (consumed.contains(other.packed()) || visited.contains(other.packed())) {
+                                    continue;
+                                }
+                                if (distance(cur, other) <= mergeRadius) {
+                                    visited.add(other.packed());
+                                    queue.add(other);
+                                }
+                            }
+                        }
                     }
                 }
             }

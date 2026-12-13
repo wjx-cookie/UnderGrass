@@ -3,9 +3,11 @@ package undergrass.light.bridge;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 手持发光物品的亮度等级。口径与主流动态光模组 / 数据包一致：
@@ -13,6 +15,9 @@ import java.util.Map;
  * 变化的物品不会被写死成错的等级；表里只补两类例外——
  * 不放置方块的物品，以及默认状态不亮但手持该发光的方块物品。
  * 多个光源取最亮（光照本来不叠加）。只碰 MC 公开 API，零依赖。
+ *
+ * 按 Item 缓存结果：等级只由物品种类决定，不该每 tick 每玩家反查注册表、
+ * 切字符串和读默认方块状态。注册表物品数量有界，缓存不会无限增长。
  */
 public final class LuminousItems {
     private LuminousItems() {
@@ -36,6 +41,8 @@ public final class LuminousItems {
             Map.entry("eye_of_ender", 1)
     );
 
+    private static final Map<Item, Integer> CACHE = new ConcurrentHashMap<>();
+
     /** 蜡烛系默认 lit=false，原版亮度为 0，但手持按点燃状态算 3。 */
     private static int candleLevel(String path) {
         if (path.equals("candle") || path.endsWith("_candle")
@@ -50,7 +57,18 @@ public final class LuminousItems {
         if (stack == null || stack.isEmpty()) {
             return 0;
         }
-        ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Item item = stack.getItem();
+        Integer cached = CACHE.get(item);
+        if (cached != null) {
+            return cached;
+        }
+        int level = compute(item);
+        CACHE.put(item, level);
+        return level;
+    }
+
+    private static int compute(Item item) {
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if ("minecraft".equals(id.getNamespace())) {
             String path = id.getPath();
             Integer special = ITEM_LIGHT.get(path);
@@ -62,7 +80,7 @@ public final class LuminousItems {
                 return candle;
             }
         }
-        if (stack.getItem() instanceof BlockItem blockItem) {
+        if (item instanceof BlockItem blockItem) {
             return Math.max(0, Math.min(15,
                     blockItem.getBlock().defaultBlockState().getLightEmission()));
         }

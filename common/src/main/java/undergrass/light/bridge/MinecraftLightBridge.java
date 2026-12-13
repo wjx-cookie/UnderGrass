@@ -2,6 +2,7 @@ package undergrass.light.bridge;
 
 import dev.architectury.event.events.common.TickEvent;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 桥接层：只碰 MC 公开 API，负责把纯逻辑的脏格走唯一正门提交，
@@ -29,6 +31,10 @@ public final class MinecraftLightBridge {
     }
 
     private static final Map<UUID, Placement> ACTIVE = new HashMap<>();
+    /** 只在服务端主线程使用，每 tick clear 复用，避免每 tick 新建集合。 */
+    private static final Set<UUID> SEEN = new HashSet<>();
+    /** 维度键字符串缓存：level.dimension().toString() 不必每 tick 每玩家重算。 */
+    private static final Map<ResourceKey<Level>, String> KEY_CACHE = new ConcurrentHashMap<>();
 
     private MinecraftLightBridge() {
     }
@@ -72,35 +78,35 @@ public final class MinecraftLightBridge {
      * 换物品（等级变）、换手、跨格、收起物品都会更新；不发光时撤销。静止零开销。
      */
     private static void reconcilePlayers(MinecraftServer server) {
-        Set<UUID> seen = new HashSet<>();
+        SEEN.clear();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             UUID uuid = player.getUUID();
-            seen.add(uuid);
-            int level = LuminousItems.heldLevel(player.getMainHandItem(), player.getOffhandItem());
-            if (level <= 0) {
+            SEEN.add(uuid);
+            int light = LuminousItems.heldLevel(player.getMainHandItem(), player.getOffhandItem());
+            if (light <= 0) {
                 Placement before = ACTIVE.remove(uuid);
                 if (before != null) {
                     LightSources.remove(before.levelKey(), sourceId(uuid));
                 }
                 continue;
             }
-            Level level_ = player.level();
-            String key = levelKeyOf(level_);
+            String key = levelKeyOf(player.level());
             BlockPos pos = player.blockPosition();
             long packed = pos.asLong();
-            Placement now = new Placement(key, packed, level);
-            if (now.equals(ACTIVE.get(uuid))) {
-                continue;
+            Placement before = ACTIVE.get(uuid);
+            if (before != null && before.level() == light && before.packed() == packed
+                    && before.levelKey().equals(key)) {
+                continue; // 静止：不分配 Placement，也不写 ledger
             }
-            Placement before = ACTIVE.put(uuid, now);
             if (before != null) {
                 LightSources.remove(before.levelKey(), sourceId(uuid)); // 跨维度：先撤旧 level
             }
+            ACTIVE.put(uuid, new Placement(key, packed, light));
             LightSources.register(key, sourceId(uuid), packed,
-                    pos.getX(), pos.getY(), pos.getZ(), level);
+                    pos.getX(), pos.getY(), pos.getZ(), light);
         }
         ACTIVE.entrySet().removeIf(entry -> {
-            if (seen.contains(entry.getKey())) {
+            if (SEEN.contains(entry.getKey())) {
                 return false;
             }
             LightSources.remove(entry.getValue().levelKey(), sourceId(entry.getKey()));
@@ -122,7 +128,7 @@ public final class MinecraftLightBridge {
     }
 
     public static String levelKeyOf(Level level) {
-        return level.dimension().toString();
+        return KEY_CACHE.computeIfAbsent(level.dimension(), ResourceKey::toString);
     }
 
     private static long sourceId(UUID uuid) {

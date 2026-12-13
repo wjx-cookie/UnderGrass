@@ -36,6 +36,9 @@ public final class LightChangeQueue {
      * 它会留到下一窗口，不会被一次 clear 吞掉。
      */
     public Set<ChunkRequest> drainChunks() {
+        if (replay.isEmpty()) {
+            return Set.of(); // 绝大多数窗口没有任何区块请求，不分配集合
+        }
         Set<ChunkRequest> out = new HashSet<>(replay);
         replay.removeAll(out);
         return out;

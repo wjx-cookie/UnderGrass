@@ -12,41 +12,53 @@ import java.util.concurrent.atomic.AtomicLong;
  * 源登记：只记录「哪个源占了哪一格」，供撤销与引用计数用。
  * 真正决定「哪些格子有光」的是聚合器输出，故这里按实体存不会产生光照条目。
  * 纯 Java、并发安全：主线程写，聚合器同线程读。
+ *
+ * 版本号按 Level 分开：主世界一个玩家移动，不该让下界/末地/自定义维度
+ * 也跟着跑一遍全量聚合。
  */
 public final class SourceLedger {
     private record Entry(long packed, int x, int y, int z, int level) {
     }
 
     private final ConcurrentHashMap<String, ConcurrentHashMap<Long, Entry>> byLevel = new ConcurrentHashMap<>();
-    private final AtomicLong version = new AtomicLong();
+    private final ConcurrentHashMap<String, AtomicLong> versions = new ConcurrentHashMap<>();
 
     private static ConcurrentHashMap<Long, Entry> table(ConcurrentHashMap<String, ConcurrentHashMap<Long, Entry>> map,
                                                         String levelKey) {
         return map.computeIfAbsent(levelKey, k -> new ConcurrentHashMap<>());
     }
 
+    private void bump(String levelKey) {
+        versions.computeIfAbsent(levelKey, k -> new AtomicLong()).incrementAndGet();
+    }
+
     /** 登记或移动一个源；静止时桥接层不会调用。 */
     public void put(String levelKey, long sourceId, long packed, int x, int y, int z, int level) {
         table(byLevel, levelKey).put(sourceId, new Entry(packed, x, y, z, level));
-        version.incrementAndGet();
+        bump(levelKey);
     }
 
     public void remove(String levelKey, long sourceId) {
         ConcurrentHashMap<Long, Entry> t = byLevel.get(levelKey);
         if (t != null) {
             t.remove(sourceId);
-            version.incrementAndGet();
+            bump(levelKey);
+            // 清掉空表，避免长期没有源的维度仍被每窗口空跑一遍
+            if (t.isEmpty()) {
+                byLevel.remove(levelKey, t);
+            }
         }
     }
 
     public void dropLevel(String levelKey) {
         byLevel.remove(levelKey);
-        version.incrementAndGet();
+        versions.remove(levelKey);
     }
 
-    /** 单调递增，供批处理窗口判断「源集合根本没动」。 */
-    public long version() {
-        return version.get();
+    /** 单调递增，供批处理窗口判断「这个 Level 的源集合根本没动」。 */
+    public long versionOf(String levelKey) {
+        AtomicLong v = versions.get(levelKey);
+        return v == null ? 0L : v.get();
     }
 
     public Set<String> levelKeys() {

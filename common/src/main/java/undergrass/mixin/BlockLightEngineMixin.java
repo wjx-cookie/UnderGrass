@@ -56,8 +56,12 @@ public abstract class BlockLightEngineMixin {
         if (key == null) {
             return;
         }
+        int vanilla = cir.getReturnValueI();
+        if (vanilla >= 15) {
+            return; // 原版已满级，表值不可能更高；光照线程热路径少一次建表查询
+        }
         int virtual = LightSources.levelAt(key, packed);
-        if (virtual > cir.getReturnValueI()) {
+        if (virtual > vanilla) {
             cir.setReturnValue(virtual);
         }
     }

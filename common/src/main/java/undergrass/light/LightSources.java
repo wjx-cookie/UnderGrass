@@ -25,7 +25,8 @@ public final class LightSources {
     private static final VirtualLightTable TABLE = new VirtualLightTable();
     private static final LightChangeQueue QUEUE = new LightChangeQueue(WINDOW_TICKS);
 
-    private static long lastFlushedVersion = -1L;
+    /** 按 Level 记上次提交时的源版本：只有该 Level 真变了才跑聚合。 */
+    private static final Map<String, Long> LAST_VERSION = new HashMap<>();
 
     private LightSources() {
     }
@@ -45,6 +46,7 @@ public final class LightSources {
         LEDGER.dropLevel(levelKey);
         AGGREGATOR.dropLevel(levelKey);
         TABLE.dropLevel(levelKey);
+        LAST_VERSION.remove(levelKey);
     }
 
     /** 光照线程在 getEmission 里调用。 */
@@ -58,45 +60,57 @@ public final class LightSources {
 
     /** 区块加载：请求按表重放该 Level 的该区块（下一窗口统一走正门）。 */
     public static void markChunkReplay(String levelKey, int chunkX, int chunkZ) {
+        // 该维度没有任何虚拟光时，区块加载零成本，不产生请求也不惊动批处理窗口
+        if (TABLE.isEmpty(levelKey)) {
+            return;
+        }
         QUEUE.requestChunk(levelKey, chunkX, chunkZ);
     }
 
     /**
      * 窗口到达时统一提交：聚合 → 写发射表 → 输出脏格（按格去重）。
      * 桥接层把每条脏格走 level.getLightEngine().checkBlock 正门，别无旁路。
+     *
+     * 性能口径：区块请求先按 Level 分组；源版本没变的 Level 只做重放、不跑聚合；
+     * 两者都没动的 Level 完全跳过。
      */
     public static Map<String, List<CellChange>> flush() {
         Set<ChunkRequest> chunks = QUEUE.drainChunks();
-        long version = LEDGER.version();
-        // 静止零开销：源集合没动、也没有区块重放请求，连聚合都不跑
-        if (chunks.isEmpty() && version == lastFlushedVersion) {
-            return Map.of();
+        Map<String, List<ChunkRequest>> byKey = new HashMap<>();
+        for (ChunkRequest r : chunks) {
+            byKey.computeIfAbsent(r.levelKey(), k -> new ArrayList<>()).add(r);
         }
-        lastFlushedVersion = version;
 
         Set<String> keys = new HashSet<>(LEDGER.levelKeys());
         keys.addAll(TABLE.keys());
+        keys.addAll(byKey.keySet());
+        keys.addAll(AGGREGATOR.levelKeys());
+        keys.addAll(LAST_VERSION.keySet());
 
         Map<String, List<CellChange>> result = new HashMap<>();
         for (String key : keys) {
+            long version = LEDGER.versionOf(key);
+            boolean changed = LAST_VERSION.getOrDefault(key, -1L) != version;
+            LAST_VERSION.put(key, version);
+
             Map<Long, CellChange> dirty = new LinkedHashMap<>();
-            for (CellChange c : AGGREGATOR.reconcile(key, LEDGER.snapshot(key))) {
-                dirty.put(c.packed(), c);
-            }
-            for (ChunkRequest req : chunks) {
-                if (!key.equals(req.levelKey())) {
-                    continue;
+            if (changed || AGGREGATOR.isUnknown(key)) {
+                for (CellChange c : AGGREGATOR.reconcile(key, LEDGER.snapshot(key))) {
+                    dirty.put(c.packed(), c);
                 }
+            }
+            for (ChunkRequest req : byKey.getOrDefault(key, List.of())) {
                 for (CellChange c : TABLE.replayChunk(key, req.x(), req.z())) {
                     // 聚合差异优先：不能用旧表值把刚算出的撤光覆盖回去
                     dirty.putIfAbsent(c.packed(), c);
                 }
             }
+            if (dirty.isEmpty()) {
+                continue;
+            }
             List<CellChange> changes = new ArrayList<>(dirty.values());
             TABLE.applyAll(key, changes);
-            if (!changes.isEmpty()) {
-                result.put(key, changes);
-            }
+            result.put(key, changes);
         }
         return result;
     }
