@@ -40,7 +40,7 @@ public final class PollenPunch {
         if (level instanceof ServerLevel serverLevel) {
             serverLevel.sendParticles(UGRegistries.POLLEN_DUST.get(),
                     pos.getX() + 0.5D, pos.getY() + 0.4D, pos.getZ() + 0.5D,
-                    12, 0.35D, 0.30D, 0.35D, 0.01D);
+                    16, 0.35D, 0.30D, 0.35D, 0.01D);
         }
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
         return EventResult.interruptTrue();

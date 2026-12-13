@@ -17,7 +17,7 @@ public final class PollenDustParticle extends TextureSheetParticle {
         RandomSource random = level.random;
         this.lifetime = 60 + random.nextInt(60);
         this.gravity = 0.002F;
-        this.quadSize = 0.04F + random.nextFloat() * 0.02F;
+        this.quadSize = 0.055F + random.nextFloat() * 0.03F;
         this.xd = (random.nextDouble() - 0.5D) * 0.015D;
         this.yd = -0.004D - random.nextDouble() * 0.006D;
         this.zd = (random.nextDouble() - 0.5D) * 0.015D;
