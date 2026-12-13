@@ -246,8 +246,8 @@ public final class PortalLogic {
             liveDirty = true;
             removeDoor(survivorLevel, survivor);
             dropDoorItem(server, brokenLevel, broken);
-            PortalTickets.dropLevel(broken.dim());
-            PortalTickets.dropLevel(survivor.dim());
+            PortalTickets.dropLevel(brokenLevel, broken.dim());
+            PortalTickets.dropLevel(survivorLevel, survivor.dim());
             RETENTION.drop(broken.dim());
             RETENTION.drop(survivor.dim());
         }
@@ -292,6 +292,12 @@ public final class PortalLogic {
 
     /** 玩家进入已绑定的开门门格才传送，开门本身不传。 */
     private static void teleportCrossers(MinecraftServer server) {
+        // 先按在线玩家清掉退服记录，否则长期服里 LAST_CELL 会随进过服的 UUID 单调增长。
+        Set<UUID> online = new HashSet<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            online.add(player.getUUID());
+        }
+        LAST_CELL.keySet().retainAll(online);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             String dim = player.level().dimension().toString();
             BlockPos pos = player.blockPosition();

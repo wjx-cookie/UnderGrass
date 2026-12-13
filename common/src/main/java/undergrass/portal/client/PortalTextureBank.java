@@ -5,9 +5,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -26,7 +26,8 @@ public final class PortalTextureBank {
                          NativeImage image, int width, int height, int hash) {
     }
 
-    private static final Map<String, Entry> ENTRIES = new HashMap<>();
+    /** prune() 在网络线程（接同步包）跑，textureFor() 在渲染线程跑，必须并发安全。 */
+    private static final Map<String, Entry> ENTRIES = new ConcurrentHashMap<>();
     private static final AtomicInteger SEQ = new AtomicInteger();
 
     private PortalTextureBank() {

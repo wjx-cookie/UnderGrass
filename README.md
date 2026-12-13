@@ -252,15 +252,20 @@ three-state switch, reported once in the log:
 
 - `ACTIVE` — nothing conflicting; we own the held-item moving light.
 - `DELEGATED` — a moving-light library (e.g. `lambdynlights`) is installed, so
-  it takes over: we stop registering held-item sources entirely, while the
-  virtual light table and its single `checkBlock` front door stay available for
-  the future pollen sprite (an empty table changes no vanilla behaviour).
+  **the whole moving-light job is handed to it**: our own static true-lighting
+  shuts down completely, exactly like `DISABLED` (see below), including the
+  virtual light table for the future pollen sprite. There is never a second
+  light system running alongside the library — the two states differ only in
+  the log reason.
 - `DISABLED` — an incompatible engine replacement / mod (Starlight, Phosphor,
-  or anything in the configurable list) is present: the whole pipeline shuts
-  down. Both mixin injections short-circuit, the table is not ticked or
-  flushed, no `checkBlock` runs, and already-registered sources are drained.
-  Mixin injections use `defaultRequire: 0` so a replaced light engine can no
-  longer crash startup; the runtime switch does the rest.
+  or anything in the configurable list) is present. Both mixin injections
+  short-circuit, the table is not ticked or flushed, no periodic `checkBlock`
+  runs, and already-registered sources are drained. On the first disabled tick
+  the whole table is additionally revoked through the single `checkBlock` front
+  door, so clients that already received a level-15 light packet get their
+  update and no stale B value is left behind. Mixin injections use
+  `defaultRequire: 0` so a replaced light engine can no longer crash startup;
+  the runtime switch does the rest.
 
 `config/undergrass-light.properties` (self-read, no config library) carries
 `mode` (`auto` / `off` / `force`) plus the editable `incompatible_mods` and
@@ -474,7 +479,7 @@ will be licensed separately.
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
-**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。**兼容回退（零新增依赖）**：启动时用 Architectury 平台 API 检测一次模组列表，结果三态并在日志打一行——`ACTIVE`（自己管手持发光物品光源）／`DELEGATED`（装了 `lambdynlights` 之类移动光源库，让它接管：我们完全不登记手持光源，虚拟光表与唯一正门仍留着给将来的花粉精灵用，空表不改变原版行为）／`DISABLED`（检测到 Starlight/Phosphor 类引擎替换或名单内不兼容模组：整条链路自动关，两处 mixin 注入短路、表不 tick 不 flush、不 checkBlock、已登记光源全撤销）。mixin 注入改 `defaultRequire: 0`，引擎被替换不再启动崩溃；`config/undergrass-light.properties` 自读、不引配置库，可配 `mode`（auto/off/force）与 `incompatible_mods`／`dynamic_light_mods` 两个可编辑名单，加新模组不用重新编译。编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
+**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。**兼容回退（零新增依赖）**：启动时用 Architectury 平台 API 检测一次模组列表，结果三态并在日志打一行——`ACTIVE`（自己管手持发光物品光源）／`DELEGATED`（检测到 `lambdynlights` 之类移动光源库 → **整个移动光照交给它**，我们自己的静态真光照整条关闭，动作与 `DISABLED` 完全一致，连花粉精灵也不再走我们的虚拟光表；不会有两套光源并存，两态只差日志原因）／`DISABLED`（检测到 Starlight/Phosphor 类引擎替换或名单内不兼容模组：两处 mixin 注入短路、表不 tick 不 flush、不做周期性 checkBlock、已登记光源全撤销）。关链路的第一个 tick 还会把整张表通过唯一正门 `checkBlock` 一次性撤销发掉，客户端不会残留已收到的 15 级光包 / B 值。mixin 注入改 `defaultRequire: 0`，引擎被替换不再启动崩溃；`config/undergrass-light.properties` 自读、不引配置库，可配 `mode`（auto/off/force）与 `incompatible_mods`／`dynamic_light_mods` 两个可编辑名单，加新模组不用重新编译。编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**第一个群系「短草草甸」`undergrass:short_grass_meadow` 已做进去**，维度固定群系源从 `minecraft:the_void` 换成它，中英语言键齐。命名按原版构词（具体植被方块名 + 标准地貌词，对齐「向日葵平原」「樱花林」），不是诗意名。群系的气候、雕刻、降水、刷怪**跟原版平原差不多**：`downfall=0.4`／`temperature=0.8`／`has_precipitation=true`、三条原版 air carver、以及平原那整套 creature／monster／ambient／underground_water_creature 刷怪表；**天空不改色（用原版）**——effects 里只留原版洞穴氛围音，不写 `sky_color`／`fog_color`／`water_color`／`water_fog_color`，颜色全交给原版默认（按温度算）。植被只有两张自家 id 的草贴片、以原版放置配置为底：`undergrass:short_grass_patch`＝`minecraft:patch_grass_plain`（`minecraft:patch_grass`、noise-threshold count **16/9**、`WORLD_SURFACE_WG`），`undergrass:tall_grass_patch`＝`minecraft:patch_tall_grass`（`rarity_filter` chance **3**、`MOTION_BLOCKING`）。两者都从原版平原／草甸值（10/5、chance 5）**上调**，让**大量原版短草 + 原版两格高草**看得出来，但仍低于热带草原 `count=20` 的糊满式、保留噪声起伏，不是一整片草毯。**不要花**（不列 `flower_plains`／`flower_meadow`），也不生成树、矿石或其它地物。**我们的小型草（树）先不做**，巨型草群系也留到后面。可用 `/execute in` 测试。
 

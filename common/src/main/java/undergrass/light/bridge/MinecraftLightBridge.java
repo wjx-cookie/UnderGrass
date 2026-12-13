@@ -35,6 +35,8 @@ public final class MinecraftLightBridge {
     private static final Set<UUID> SEEN = new HashSet<>();
     /** 维度键字符串缓存：level.dimension().toString() 不必每 tick 每玩家重算。 */
     private static final Map<ResourceKey<Level>, String> KEY_CACHE = new ConcurrentHashMap<>();
+    /** 关链路时只收一次；模式在启动期定死，不会运行中来回切。 */
+    private static boolean drained;
 
     private MinecraftLightBridge() {
     }
@@ -45,18 +47,22 @@ public final class MinecraftLightBridge {
 
     private static void onServerTick(MinecraftServer server) {
         if (!LightCompat.lightingEnabled()) {
-            drainActive(); // 不兼容模组：整条链路自动关，已登记的光源一并撤销
+            // 不兼容模组或已有移动光源库：整条自己的光照链路一次性收干净。
+            if (!drained) {
+                drainActive();
+                commit(server, LightSources.shutdown()); // 走唯一正门发撤销包
+                drained = true;
+            }
             return;
         }
-        if (LightCompat.movingLightActive()) {
-            reconcilePlayers(server);
-        } else {
-            drainActive(); // 已有移动光源库接管，不再登记手持光源
-        }
+        reconcilePlayers(server);
         if (!LightSources.tick()) {
             return; // 批处理窗口未到
         }
-        Map<String, List<CellChange>> flushed = LightSources.flush();
+        commit(server, LightSources.flush());
+    }
+
+    private static void commit(MinecraftServer server, Map<String, List<CellChange>> flushed) {
         if (flushed.isEmpty()) {
             return;
         }

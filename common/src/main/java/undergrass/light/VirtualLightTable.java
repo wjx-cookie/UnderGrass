@@ -113,6 +113,22 @@ public final class VirtualLightTable {
         return out;
     }
 
+    /** 联机关链路：列出该维度当前所有有光格，供调用方以 level=0 走正门撤销。 */
+    public List<CellChange> revokeAll(String levelKey) {
+        ConcurrentHashMap<Long, EmissionCell> t = emission.get(levelKey);
+        if (t == null || t.isEmpty()) {
+            return List.of();
+        }
+        List<CellChange> out = new ArrayList<>(t.size());
+        for (Map.Entry<Long, EmissionCell> entry : t.entrySet()) {
+            EmissionCell c = entry.getValue();
+            if (c.level() > 0) {
+                out.add(new CellChange(entry.getKey(), c.x(), c.y(), c.z(), 0));
+            }
+        }
+        return out;
+    }
+
     public Set<String> keys() {
         return emission.keySet();
     }

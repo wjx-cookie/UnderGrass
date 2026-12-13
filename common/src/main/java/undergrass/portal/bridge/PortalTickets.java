@@ -68,9 +68,16 @@ public final class PortalTickets {
         ACTIVE.put(levelKey, new Active(new HashSet<>(wanted), radius));
     }
 
-    /** 维度卸载 / 解绑时撤掉该维度所有票。 */
-    public static void dropLevel(String levelKey) {
-        ACTIVE.remove(levelKey);
+    /** 维度卸载 / 解绑时把该维度所有票真的撤掉，不只是忘掉记录。 */
+    public static void dropLevel(ServerLevel level, String levelKey) {
+        Active old = ACTIVE.remove(levelKey);
+        if (old == null) {
+            return;
+        }
+        for (Long key : old.chunks()) {
+            ChunkPos pos = pos(key);
+            level.getChunkSource().removeRegionTicket(TYPE, pos, old.radius(), pos);
+        }
     }
 
     private static ChunkPos pos(long key) {

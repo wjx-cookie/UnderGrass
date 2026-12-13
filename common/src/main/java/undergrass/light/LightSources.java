@@ -115,6 +115,31 @@ public final class LightSources {
         return result;
     }
 
+    /**
+     * 关链路时一次性收干净：把表里所有格变成 level=0 的撤销变更、清掉 ledger /
+     * 聚合器 / 版本记录，返回给桥接层走唯一正门 checkBlock 撤销。
+     * 不清的话 mixin 短路后客户端已收到的光包永远等不到撤销，B 值会残留。
+     */
+    public static Map<String, List<CellChange>> shutdown() {
+        Map<String, List<CellChange>> out = new HashMap<>();
+        for (String key : TABLE.keys()) {
+            List<CellChange> revocations = TABLE.revokeAll(key);
+            if (!revocations.isEmpty()) {
+                TABLE.applyAll(key, revocations);
+                out.put(key, revocations);
+            }
+        }
+        for (String key : LEDGER.levelKeys()) {
+            LEDGER.dropLevel(key);
+        }
+        for (String key : AGGREGATOR.levelKeys()) {
+            AGGREGATOR.dropLevel(key);
+        }
+        LAST_VERSION.clear();
+        QUEUE.drainChunks();
+        return out;
+    }
+
     public static String stats() {
         return "cells=" + TABLE.cellCount() + ", levels=" + TABLE.keys().size();
     }

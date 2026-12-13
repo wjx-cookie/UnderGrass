@@ -46,8 +46,10 @@ public final class PortalClientState {
         List<Endpoint> before = endpoints;
         immersive = payload.immersive();
         doorInDoorSnapshots = payload.doorInDoorSnapshots();
-        width = payload.width();
-        height = payload.height();
+        // 包内尺寸也钳一次：坏包/第三方改包不能让 frameBytes 溢出、
+        // 更不能让 PortalTextureBank 拿着巨大 width/height 去 new NativeImage。
+        width = clamp(payload.width(), 8, 64);
+        height = clamp(payload.height(), 8, 128);
         HISTORY.clear();
         LIVE.clear();
         TIMES.clear();
@@ -99,7 +101,11 @@ public final class PortalClientState {
     }
 
     private static boolean valid(byte[] frame, int frameBytes, int maxBytes) {
-        return frame.length == frameBytes && frameBytes <= maxBytes;
+        return frameBytes > 0 && frameBytes <= maxBytes && frame.length == frameBytes;
+    }
+
+    private static int clamp(int v, int lo, int hi) {
+        return Math.max(lo, Math.min(hi, v));
     }
 
     /** 门中门用：没有历史快照时返回 null，由渲染层回退。 */
