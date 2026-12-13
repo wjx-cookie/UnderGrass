@@ -114,34 +114,6 @@ blockstates, models and textures are loaded at runtime and are not verified by C
 Terrain-settings errors in particular will only show up as a startup crash in
 game, so a local `runClient` pass is still needed for the real feel.
 
-### If `maven.neoforged.net` times out (mainland China)
-
-`Could not resolve net.neoforged:neoforge:21.1.252` followed by `Connect to
-maven.neoforged.net:443 ... Connection timed out` is a **network issue, not a
-code issue** — the official NeoForged maven (CDN77) is often unreachable from
-mainland China, and Gradle waits for the TCP timeout (a failed configure can
-take 17 minutes). CI stays green because GitHub Actions resolves it from
-outside.
-
-Use the optional [`gradle/neoforged-mirror.init.gradle`](gradle/neoforged-mirror.init.gradle):
-
-```bash
-# one-off
-./gradlew build -I gradle/neoforged-mirror.init.gradle
-# or install once, for every Gradle project on this machine
-cp gradle/neoforged-mirror.init.gradle ~/.gradle/init.gradle
-```
-
-It rewrites any `maven.neoforged.net` repository URL — including ones injected
-by Loom / the NeoForge Gradle plugin — to the ForgeCDN mirror *before* Gradle
-tries to connect. **Merely appending a mirror to `repositories { }` does not
-work**: Gradle walks repositories in order and hangs on the official one first.
-Two other options: a working proxy via `systemProp.https.proxyHost=...` /
-`systemProp.https.proxyPort=...` in `gradle.properties`, or
-`-Djava.net.preferIPv4Stack=true` when only the AAAA record times out.
-This script is local-only, is not applied by CI, and does not change the default
-build or add any dependency.
-
 ## What works now
 
 ### The Shrinking Door chain
@@ -683,8 +655,6 @@ implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not
 **下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵 AI 换轨到悦灵 brain/Activity 体系与正式模型贴图（暂时复制悦灵外观）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
 
 **构建**：`./gradlew build`，GitHub Actions 在 push / PR / 手动触发时做轻量编译（约 1 分钟）。编译绿只代表 Java 能编，数据包、模型贴图与地形错误必须进游戏才能发现。
-
-**国内网络：`maven.neoforged.net` 超时**：报 `Could not resolve net.neoforged:neoforge:21.1.252` + `Connect to maven.neoforged.net:443 ... Connection timed out` 是**网络问题不是代码问题**——官方 NeoForged maven（CDN77）在国内常被墙，Gradle 会一直等 TCP 超时（配置阶段能卡 17 分钟）；CI 绿是因为 GitHub Actions 在境外解析。用可选的 [`gradle/neoforged-mirror.init.gradle`](gradle/neoforged-mirror.init.gradle)：单次 `./gradlew build -I gradle/neoforged-mirror.init.gradle`，或 `cp` 到 `~/.gradle/init.gradle` 一次全局生效。它在 Gradle 发起连接**之前**把所有 `maven.neoforged.net` 仓库 URL（含 Loom / NeoForge 插件注入的）重写到 ForgeCDN 镜像；**只在 `repositories { }` 里追加镜像没用**——Gradle 按顺序试，官方那个先卡死。另两条路：`gradle.properties` 里配 `systemProp.https.proxyHost` / `systemProp.https.proxyPort` 走代理，或只有 IPv6 超时时加 `-Djava.net.preferIPv4Stack=true`。脚本纯本地、CI 不加载、默认构建与依赖不变。
 
 ## License
 
