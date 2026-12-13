@@ -225,12 +225,17 @@ dynamic-light library — the vanilla block light engine does all the work.
   changes its level. Standing still costs nothing. This is also the first real
   consumer of the pipeline — check F3's **B** value to verify — and the future
   pollen sprite will use the same API.
-- **Underwater extinction (reserved for the pollen sprite).** Reusable
+- **Underwater extinction (for the tamed pollen sprite only).** Reusable
   condition helper: when a water-sensitive source's own cell contains water
   (including flowing water), its effective level becomes 0, so the source is
-  deregistered instead of left in the table. Held glowing items do **not** use
-  this condition. The sprite will read it on the throttled ticks, only writing
-  to the table when the level or the cell actually changes.
+  deregistered instead of left in the table, and the scene actually darkens.
+  Held glowing items do **not** use this condition. It does **not** kill the
+  sprite: only tamed sprites are water-tolerant; untamed ones dissolve on
+  contact with water (a separate death rule). The sprite reads it on throttled
+  ticks, only writing to the table when the level or the cell actually changes.
+  A separate, strictly visual "full-body self-glow" layer belongs to every
+  sprite and is **not** part of this lighting pipeline — see the behaviour
+  design below.
 
 Level identity is captured from `LightChunkGetter#getLevel()` in the mixin, so
 no private engine fields are referenced. **Not compatible** with Starlight /
@@ -324,7 +329,82 @@ below are design only, not in the code yet.
   way. Bee behaviours such as gathering nectar, pollination, honey production
   and anger are explicitly **excluded**. It is active at night and stays in the
   nest during the day. Bottling the pollen takes along the sprites already
-  inside; ones still outside stay where they are.
+  inside; ones still outside stay where they are. The full behaviour contract
+  (taming, reputation, splitting, water rules, light/glow layers) is recorded
+  under [Pollen sprite — behaviour design](#pollen-sprite--behaviour-design-design-only).
+
+### Pollen sprite — behaviour design (design only)
+
+The entity is built on the allay's brain/Activity system, not the old
+GoalSelector. The model and textures are made separately; this section is the
+AI contract only. It plugs into the existing lighting API (`register` /
+`remove`, `levelKeyOf`, `shouldTickSource`, `waterSensitiveLevel`) and keeps the
+table's "by cell, not by entity" rule, the single `checkBlock` front door and
+zero work while idle. Day/night reads the dimension's own time
+(`undergrass:undergrass` has skylight).
+
+**Untamed behaviour**
+
+- At night it stays within a fixed, configurable radius **centred on its own
+  nest**. A passing player makes it circle that player — a moving torch.
+- It **avoids** a player holding a water bucket, or one whose **reputation is
+  too low**. Reputation is a per-player counter persisted with the player save:
+  breaking a nest or hurting a sprite lowers it, it recovers slowly, and the
+  threshold / amounts / recovery rate are configurable. Low-reputation
+  avoidance reaches further than bucket avoidance.
+- Behaviour priority: **avoid > move into a nest > dissipate > circle**.
+  "Dissipate" and "dissolve on water" are **death styles**, not behaviour tiers.
+- During the day, sprites with a nest return to it; homeless ones dissipate at
+  sunrise. Both dissipation and nest re-formation use the existing
+  `PollenDustFx.Mode.BREAK` dust.
+- **Untamed sprites dissolve on contact with water** (rain/snow, water poured
+  from a bucket, water bodies). Rain counts, so an untamed sprite heads back to
+  its nest to shelter; sprites inside the `Bees` data layer are safe. A player
+  who drowns a sprite is treated as "hurting a sprite" for reputation.
+- A nest holds **at most 3** sprites. If the nest is broken by anything other
+  than bottling, the sprites gather at the old position with dust and form a
+  **new empty nest in the same spot**, same orientation. Bottling takes every
+  sprite along, so no sprite is left to re-form anything, and moving a nest this
+  way is **not** reputation damage.
+- A homeless sprite first moves into a nearby nest that is not full. When a nest
+  is not full, one random sprite inside it (or nearby, if empty) **splits into
+  two juveniles**: 1→2, the juvenile takes a slot, night-only, low-frequency
+  with a cooldown; one of the two returns to its original nest and the other
+  moves in. Juveniles do not split, glow at 7 instead of 15, and after a
+  configurable growth time regain everything (15, splitting, full behaviour).
+  The 3-slot cap naturally stops the loop.
+
+**Taming & bottling**
+
+- Two paths coexist: a **tamed** sprite can be bottled directly with a glass
+  bottle into `undergrass:pollen_sprite_bottle` (Bottled Pollen Sprite / 瓶装花粉精灵),
+  a new glowing item at level 10 entered as a **non-block item exception**
+  in the held-light table (per-Item cache, no pipeline change). An **untamed**
+  one can only be taken **together with its nest** — the existing
+  `pollen_bottle`, whose `Bees` occupancy travels in `BLOCK_ENTITY_DATA`.
+- Taming is by **feeding pollen / seeds by hand** (attempt count, failure rate
+  and exact item are left for implementation). The tamed flag lives in entity
+  NBT and survives homing, bottling, dimension changes and restarts; juveniles
+  never inherit it.
+- **Tamed sprites do not home**, never enter the `Bees` occupancy layer (so
+  bottling one cannot leave a ghost slot), use a **separate complete behaviour
+  set** rather than the untamed AI, and take part in neither "move into a nest"
+  nor "be chosen for splitting". Their daytime behaviour, avoidance rules and
+  the rest of that separate AI are deliberately **left open**.
+
+**Light & glow, two independent layers**
+
+- Environment light from the virtual table: adult **15**, juvenile **7**,
+  bottled sprite item **10**. The tamed-only underwater extinction above sets
+  the effective level to 0, deregisters through `checkBlock`, and darkens the
+  scene — it never kills the sprite.
+- **Full-body self-glow** (an enderman-eyes-style emissive material layer that
+  looks bright but does **not** light the environment) belongs to **every**
+  sprite: adult, juvenile, tamed, untamed. It is purely a renderer concern,
+  decoupled from the light table. **Entering water drops this glow by one
+  step** — a visual step down, not a level-0 table write. Exact glow steps,
+  whether the narrow fluid check or the wider water rule drives it, and the
+  dissolve-instant behaviour are left for implementation.
 
 ### Grass tree
 
@@ -337,7 +417,8 @@ small grass trees only for now; 2×2 four-sprout growing and large grass trees
 Deliberately **not** in this version: the giant-grass biome, small grass-tree
 blocks / features, crafting recipes, petal and
 filament shapes, and mob code (designs are being revealed one at a time — the
-pollen sprite is the first, and it has no code yet). The dimension entrance
+pollen sprite is the first, and it has no code yet; its AI contract is now fully
+recorded in the section above). The dimension entrance
 itself (paired doors, teleport) and the single-layer see-through view are now
 implemented; a true second-dimension `RenderTarget` pass and custom GLSL are not.
 
@@ -369,12 +450,20 @@ will be licensed separately.
 
 **花粉线第一批**：花粉方块（沉重核心模型整份复制进自己的 json、不引用原版；**8×8 鹅黄三色噪点贴图就是定稿、原样使用**，模型 `texture_size` 与六面 UV 均改为对应 8×8 —— 原版之所以是 16×16，只因侧/顶/底是三张不同的 8×8 贴图，我们只需一张；有重力、不可破坏、放方块直接替换）、花粉瓶（玻璃瓶装、可再倒出、类似挖/放蜂巢）、**空手左键花粉直接消失并放出巢内精灵**（六面都试、跳过有碰撞的朝向防卡墙）、**花粉尘埃粒子**（8×8 贴图只画一颗**蜜黄不规则团粒**：亮核 + 略深黄外缘，不是实心方块；原版粒子贴图也是 8×8。多颗靠生成多个实例；**四个场合各有自己的粒子类型与运动参数、共用同一张贴图**：破坏消失 16 粒最散最久、装走 10 粒向上收拢几乎不横漂、倒出放下 10 粒从高处向下沉降、落上 8 粒／走动跳跃偶发 2 粒贴地横扑散得最快；均为短促上扬 → 低频阻尼横漂 → 极缓回落 → 末段收缩；**不做常驻飘尘**，只在花粉方块上这四种场合扬起）。巢内占用数据按原版蜂巢 Bees 口径随瓶搬运：已在巢内的带走、外面的不走；花粉精灵实体尚未实现，放出通道已就位。
 
-**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**预留「水下熄灭」给花粉精灵**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
+**静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**「水下熄灭」只给已驯服的花粉精灵用**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录、**画面跟着暗下来**；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**它不杀精灵**：已驯服的不怕水，未驯服的碰水即化是另一条独立的死亡规则。全体精灵另有一层纯渲染的「全身自发光」，不属于这条光照链路（见下方行为设计）。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
 
 **维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**第一个群系「短草草甸」`undergrass:short_grass_meadow` 已做进去**，维度固定群系源从 `minecraft:the_void` 换成它，中英语言键齐。命名按原版构词（具体植被方块名 + 标准地貌词，对齐「向日葵平原」「樱花林」），不是诗意名。群系的气候、雕刻、降水、刷怪**跟原版平原差不多**：`downfall=0.4`／`temperature=0.8`／`has_precipitation=true`、三条原版 air carver、以及平原那整套 creature／monster／ambient／underground_water_creature 刷怪表；**天空不改色（用原版）**——effects 里只留原版洞穴氛围音，不写 `sky_color`／`fog_color`／`water_color`／`water_fog_color`，颜色全交给原版默认（按温度算）。植被只有两张自家 id 的草贴片、以原版放置配置为底：`undergrass:short_grass_patch`＝`minecraft:patch_grass_plain`（`minecraft:patch_grass`、noise-threshold count **16/9**、`WORLD_SURFACE_WG`），`undergrass:tall_grass_patch`＝`minecraft:patch_tall_grass`（`rarity_filter` chance **3**、`MOTION_BLOCKING`）。两者都从原版平原／草甸值（10/5、chance 5）**上调**，让**大量原版短草 + 原版两格高草**看得出来，但仍低于热带草原 `count=20` 的糊满式、保留噪声起伏，不是一整片草毯。**不要花**（不列 `flower_plains`／`flower_meadow`），也不生成树、矿石或其它地物。**我们的小型草（树）先不做**，巨型草群系也留到后面。可用 `/execute in` 测试。
 
 **贴图**：花粉方块那张就是定稿（没有另一张手画版）；孢子与尘埃粒子也是自定义，门为橡木门占位、堵着的一侧暂用原版橡木木板侧面纹理，未实现内容的贴图后期再画。
 
-**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵（悦灵档位；与花粉方块严格按蜜蜂↔蜂巢的归巢关系，不抄采蜜授粉等；夜出昼归；装瓶时巢内的带走、外面的不走）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
+**花粉精灵行为设计（仅设计，未写码）**：以悦灵为基底（brain/Activity 体系，不是老式 GoalSelector），不抄采蜜授粉／蜂巢产蜜那套；模型与贴图由作者单独做，这里只记 AI 口径。接现成的光照 API（`register`/`remove`、`levelKeyOf`、`shouldTickSource`、`waterSensitiveLevel`），守住「按格不按实体」「只走 `checkBlock` 正门」「静止零开销」；夜出昼归读**草下维度自己的时间**（有 skylight）。
+
+**未驯服**：夜里在**以自己巢坐标为中心**、半径可配置的固定范围活动；有玩家路过就主动在玩家周围盘旋（移动火把）。玩家**手持水桶**或**声誉过低**则躲避——声誉是随玩家存档持久化的玩家级计数，破坏巢／伤害精灵扣分、缓慢恢复，阈值／幅度／恢复速率全配置可调，低声誉躲避比水桶躲得更远。行为优先级 **躲避 > 入住 > 消散 > 盘旋**；「日出消散」和「遇水即化」是**死亡方式**，不插进行为表。白天有巢归巢、无巢日出消散；**未驯服的遇水即化（死亡）**：含雨雪、玩家倒的水、水体；雨天算但会**归巢躲雨**，白天在 Bees 数据层里的安全；玩家倒水弄死精灵算「伤害精灵」扣声誉。一巢**最多 3 只**；巢被破坏（装瓶除外）时精灵围原址、伴 BREAK 尘埃，在**原位同朝向**变出一个**空巢**；装瓶把精灵全带走、不算破坏扣声誉、自然不重放。无家可归的优先入住周围未满的巢；巢未满时里面（空巢则周围）随机一只**分裂成两个幼年**：1→2、幼年占位、仅夜间低频带冷却、一只回自己原来的巢一只入住；幼年 7 光不可分裂，成长时长配置可调，长大后全恢复。3 只上限自然收住循环。消散与重放空巢都用现有 `PollenDustFx.Mode.BREAK` 尘埃。
+
+**驯服与瓶装**：两条路并存——**驯服的**才能用玻璃瓶直接装成新物品 `pollen_sprite_bottle`（瓶装花粉精灵 / Bottled Pollen Sprite，发光 10，作为**非方块物品例外**进手持光表、走按 Item 缓存）；**未驯服的**只能**连巢一起装**＝现有 `pollen_bottle`，Bees 占用随瓶搬运。驯服＝手持花粉／种子喂食（次数、失败率、具体物品等落地再定），状态存**实体 NBT**、归巢／装瓶倒出／跨维度／重启全保留，分裂幼年不继承。**驯服的不归巢**、不进 Bees 占用层（所以单装不会留幽灵占用）、**另立完整行为集**、不和未驯服一套 AI、都不参与「入住未满巢」与「被分裂选中」；白天做什么、躲避规则、独立 AI 细节都**后面单独定**。
+
+**光与亮，两层独立**：环境光走虚拟表——成体 **15**、幼年 **7**、瓶装精灵物品 **10**；已驯服专属的水下熄灭把有效等级归 0、撤表、走 `checkBlock`、视觉也暗，**不杀精灵**。**全身自发光**（末影人眼睛式「看上去亮」、不照亮环境、纯材质渲染层）**全体精灵都要**：成体、幼年、已驯服、未驯服统一带；**入水后自发光降一档**，只是渲染档位下调，不写表、不走撤销。自发光档位表具体值、入水判定用窄流体口径还是宽口径、未驯服化掉那一瞬是否降档，落地再裁。
+
+**下一步（仅设计，未写码）**：**花粉线优先于其他一切**——花粉精灵实体与上述 AI（模型贴图由作者做）、「花」（树，茎复用草茎；花粉随花树长在花丝上）。花瓣、花丝暂不定型；草树体系与大型草仍在后面/搁置。
 
 **构建**：`./gradlew build`，GitHub Actions 在 push / PR / 手动触发时做轻量编译（约 1 分钟）。编译绿只代表 Java 能编，数据包、模型贴图与地形错误必须进游戏才能发现。
