@@ -252,8 +252,14 @@ B-value change need a local `runClient` pass on each loader.
   ponds, a pure grass-block surface over dirt, gentle but not flat relief, and
   slightly more broken ground than the overworld. World generation is therefore
   not a copy of the overworld.
-- **No biomes yet**: a fixed empty biome (`minecraft:the_void`) is a placeholder,
-  so the surface has no plants or decorations at all.
+- **First biome: `undergrass:short_grass_meadow`** (Short Grass Meadow / 短草草甸),
+  now the fixed biome source of the dimension instead of `minecraft:the_void`.
+  Its only vegetal decoration is `undergrass:dense_short_grass`, a copy of the
+  vanilla `minecraft:patch_grass_savanna` placement (configured feature
+  `minecraft:patch_grass`, `count=20`, `WORLD_SURFACE_WG`) under our own id:
+  dense vanilla `minecraft:short_grass` only, no tall grass, no trees, no
+  carvers, no precipitation, no mob spawners. Our small grass-tree blocks /
+  features and the later giant-grass biome are **not** in yet.
 - To check it in game: `/execute in undergrass:undergrass run tp @s 0 120 0`,
   then confirm the dimension id in F3. Dimension types load only on server
   start — changing them needs a restart, `/reload` does not refresh them.
@@ -281,8 +287,9 @@ game, so a local `runClient` pass is still needed for the real feel.
 ## Status & roadmap
 
 **The pollen line comes before everything else.** After it, the order is:
-grass-tree blocks → hand-drawn textures → a placeholder biome → tree features →
-structures. The **pollen block, pollen bottle, pollen dust and release path are
+grass-tree blocks → hand-drawn textures → the short-grass biome → tree features →
+structures. The short-grass biome itself is now registered (see "The dimension");
+its tree features are still design only. The **pollen block, pollen bottle, pollen dust and release path are
 already implemented** (see "What works now"), as is the **static true lighting
 pipeline with its held-item moving light**; the pollen sprite entity and the rest
 below are design only, not in the code yet.
@@ -317,7 +324,8 @@ with a stripped grass stem and grass seeds growing on seeding grass. Natural
 small grass trees only for now; 2×2 four-sprout growing and large grass trees
 (with lignified stem / grass core) are shelved.
 
-Deliberately **not** in this version: any biome, crafting recipes, petal and
+Deliberately **not** in this version: the giant-grass biome, small grass-tree
+blocks / features, crafting recipes, petal and
 filament shapes, and mob code (designs are being revealed one at a time — the
 pollen sprite is the first, and it has no code yet). The dimension entrance
 itself (paired doors, teleport) and the single-layer see-through view are now
@@ -353,7 +361,7 @@ will be licensed separately.
 
 **静态真光照**（零依赖、双端一份 mixin）：**表按格子不按实体**（按 Level 分表、打包格子 → 等级 0~15，同格多只取 max），只注入 `BlockLightEngine` 读发射值那一步返回 `max(原值, 表值)`，传播、写 DataLayer、发同步包全交给原版；**不碰 nibble、不写同步包**。变更只在跨格时产生，聚合带迟滞（半径 2 内满 4 只才合、散到 4 才拆、代表格变化才算一次变更），4 tick 批处理窗口统一走 `level.getLightEngine().checkBlock` 这唯一正门。生命周期靠每 tick 活跃集合对账、区块加载按表重放、重启由 tick 重建，存档零残留。**附赠「手持发光物品」移动光源**：只有玩家手上（主手或副手，取最亮）拿着发光物品时才成为光源，**不同物品等级不同**——按放置成方块时的原版亮度，灯笼/萤石/海晶灯/熔岩桶等 15、火把/末地烛/发光浆果 14、灵魂火把/灵魂灯笼 10、红石火把/发光地衣 7 等，口径与现有动态光模组/数据包一致；收起物品即撤光，换物品即换等级，静止零开销。它也是这条链路的第一个验证者（看 F3 的 B 值）；花粉精灵实体落地后接同一套 API。另**预留「水下熄灭」给花粉精灵**：可复用的条件判定按主流动态光口径，看光源自己那一格的流体是不是水（含流动水），是则有效等级归 0、走撤销而不是留一条 0 级记录；精灵按降频 tick 计算，只在等级或格子变化时才动表。玩家手持光源不启用此条件。**性能**：聚合的连通聚类用空间哈希桶（只查 27 个邻桶）替代逐对比较；区块重放走按区块索引、不扫全表；源版本按 Level 分开，没变化的维度不跑聚合；无虚拟光的维度区块加载直接跳过；发光物品等级按 Item 缓存；原版发射值已满 15 时跳过查表。观测仍看服务端 tick 时间与区块段重建次数。不兼容 Starlight/Phosphor 类引擎替换与其他动态光模组；编译绿不代表 mixin 生效，仍需本地 `runClient` 实测。
 
-**维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**暂时没有任何群系**，地表一根草都没有，可用 `/execute in` 测试。
+**维度** `undergrass:undergrass`：维度类型照主世界，地形设置自写（无海洋只有池塘、纯草地表、起伏不过于平也不壮观、比主世界略碎）；**第一个群系「短草草甸」`undergrass:short_grass_meadow` 已做进去**，维度固定群系源从 `minecraft:the_void` 换成它，中英语言键齐。命名按原版构词（具体植被方块名 + 标准地貌词，对齐「向日葵平原」「樱花林」），不是诗意名。群系里唯一植被是 `undergrass:dense_short_grass`：**整份照抄原版 `minecraft:patch_grass_savanna` 的放置配置**（configured feature `minecraft:patch_grass`、`count=20`、`WORLD_SURFACE_WG`），只换成我们的 id 以便后续调密度／加东西——也就是**大量原版 `minecraft:short_grass`**，不生成两格高草、不生成树、不雕刻洞穴、不降水、不刷怪；effects 颜色沿用原版平原数值。**我们的小型草（树）先不做**，巨型草群系也留到后面。可用 `/execute in` 测试。
 
 **贴图**：花粉方块那张就是定稿（没有另一张手画版）；孢子与尘埃粒子也是自定义，门为橡木门占位、堵着的一侧暂用原版橡木木板侧面纹理，未实现内容的贴图后期再画。
 

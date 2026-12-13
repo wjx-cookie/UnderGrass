@@ -3,5 +3,6 @@
   "block.undergrass.shrink_grass": "高草丛",
   "block.undergrass.shrink_door": "缩小之门",
   "block.undergrass.pollen": "花粉",
-  "item.undergrass.pollen_bottle": "花粉瓶"
+  "item.undergrass.pollen_bottle": "花粉瓶",
+  "biome.undergrass.short_grass_meadow": "短草草甸"
 }

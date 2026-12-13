@@ -5,7 +5,7 @@
     "settings": "undergrass:micro",
     "biome_source": {
       "type": "minecraft:fixed",
-      "biome": "minecraft:the_void"
+      "biome": "undergrass:short_grass_meadow"
     }
   }
 }
