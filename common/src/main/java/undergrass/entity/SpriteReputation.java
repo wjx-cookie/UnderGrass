@@ -21,7 +21,7 @@ public final class SpriteReputation extends SavedData {
     private static final String TAG_VALUES = "values";
     private static final String TAG_TICKS = "ticks";
     private static final SavedData.Factory<SpriteReputation> FACTORY =
-            new SavedData.Factory<>(SpriteReputation::new, SpriteReputation::load);
+            new SavedData.Factory<>(SpriteReputation::new, SpriteReputation::load, null);
 
     private final Map<UUID, Integer> values = new HashMap<>();
     private int ticks;

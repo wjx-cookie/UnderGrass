@@ -180,7 +180,6 @@ public class PollenSprite extends PathfinderMob {
     /* ---------------- 交互：驯服与瓶装 ---------------- */
 
     @Override
-    @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         Level level = level();
