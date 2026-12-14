@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * 静态真光照门面：把源登记、聚合、发射表、批处理窗口串成一条链。
- * 外部（桥接层、将来的花粉精灵）只用 register/remove/tick/flush 四个动作。
+ * 外部（桥接层、花粉精灵）只用 register/remove/tick/flush 四个动作。
  * 纯 Java，零 net.minecraft 依赖。
  */
 public final class LightSources {
@@ -24,9 +24,6 @@ public final class LightSources {
             new LightAggregator(MERGE_RADIUS, SPLIT_RADIUS, MIN_SOURCES);
     private static final VirtualLightTable TABLE = new VirtualLightTable();
     private static final LightChangeQueue QUEUE = new LightChangeQueue(WINDOW_TICKS);
-
-    /** 按 Level 记上次提交时的源版本：只有该 Level 真变了才跑聚合。 */
-    private static final Map<String, Long> LAST_VERSION = new HashMap<>();
 
     private LightSources() {
     }
@@ -46,12 +43,16 @@ public final class LightSources {
         LEDGER.dropLevel(levelKey);
         AGGREGATOR.dropLevel(levelKey);
         TABLE.dropLevel(levelKey);
-        LAST_VERSION.remove(levelKey);
     }
 
     /** 光照线程在 getEmission 里调用。 */
     public static int levelAt(String levelKey, long packed) {
         return TABLE.levelAt(levelKey, packed);
+    }
+
+    /** 光照线程热路径的快速短路：该维度没有虚拟光时连表都不用查。 */
+    public static boolean levelIsEmpty(String levelKey) {
+        return TABLE.isEmpty(levelKey);
     }
 
     public static boolean tick() {
@@ -68,11 +69,11 @@ public final class LightSources {
     }
 
     /**
-     * 窗口到达时统一提交：聚合 → 写发射表 → 输出脏格（按格去重）。
+     * 窗口到达时统一提交：增量聚合 → 写发射表 → 输出脏格（按格去重）。
      * 桥接层把每条脏格走 level.getLightEngine().checkBlock 正门，别无旁路。
      *
-     * 性能口径：区块请求先按 Level 分组；源版本没变的 Level 只做重放、不跑聚合；
-     * 两者都没动的 Level 完全跳过。
+     * 性能口径：只遍历「本窗口有源变化的 Level」+「有区块重放请求的 Level」；
+     * 聚合器只吃 Delta、只重算受影响连通分量；两者都没动的维度完全不进入循环。
      */
     public static Map<String, List<CellChange>> flush() {
         Set<ChunkRequest> chunks = QUEUE.drainChunks();
@@ -81,21 +82,15 @@ public final class LightSources {
             byKey.computeIfAbsent(r.levelKey(), k -> new ArrayList<>()).add(r);
         }
 
-        Set<String> keys = new HashSet<>(LEDGER.levelKeys());
-        keys.addAll(TABLE.keys());
+        Set<String> keys = new HashSet<>(LEDGER.drainDirtyLevels());
         keys.addAll(byKey.keySet());
-        keys.addAll(AGGREGATOR.levelKeys());
-        keys.addAll(LAST_VERSION.keySet());
 
         Map<String, List<CellChange>> result = new HashMap<>();
         for (String key : keys) {
-            long version = LEDGER.versionOf(key);
-            boolean changed = LAST_VERSION.getOrDefault(key, -1L) != version;
-            LAST_VERSION.put(key, version);
-
+            Delta delta = LEDGER.drainDelta(key);
             Map<Long, CellChange> dirty = new LinkedHashMap<>();
-            if (changed || AGGREGATOR.isUnknown(key)) {
-                for (CellChange c : AGGREGATOR.reconcile(key, LEDGER.snapshot(key))) {
+            if (!delta.isEmpty() || AGGREGATOR.isUnknown(key)) {
+                for (CellChange c : AGGREGATOR.reconcile(key, delta)) {
                     dirty.put(c.packed(), c);
                 }
             }
@@ -117,7 +112,7 @@ public final class LightSources {
 
     /**
      * 关链路时一次性收干净：把表里所有格变成 level=0 的撤销变更、清掉 ledger /
-     * 聚合器 / 版本记录，返回给桥接层走唯一正门 checkBlock 撤销。
+     * 聚合器 / 待处理 delta，返回给桥接层走唯一正门 checkBlock 撤销。
      * 不清的话 mixin 短路后客户端已收到的光包永远等不到撤销，B 值会残留。
      */
     public static Map<String, List<CellChange>> shutdown() {
@@ -135,7 +130,7 @@ public final class LightSources {
         for (String key : AGGREGATOR.levelKeys()) {
             AGGREGATOR.dropLevel(key);
         }
-        LAST_VERSION.clear();
+        LEDGER.clearDirty();
         QUEUE.drainChunks();
         return out;
     }

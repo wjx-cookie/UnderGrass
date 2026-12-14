@@ -61,6 +61,9 @@ public abstract class BlockLightEngineMixin {
         if (vanilla >= 15) {
             return; // 原版已满级，表值不可能更高；光照线程热路径少一次建表查询
         }
+        if (LightSources.levelIsEmpty(key)) {
+            return; // 该维度没有任何虚拟光：热路径直接短路，不查双层表
+        }
         int virtual = LightSources.levelAt(key, packed);
         if (virtual > vanilla) {
             cir.setReturnValue(virtual);
