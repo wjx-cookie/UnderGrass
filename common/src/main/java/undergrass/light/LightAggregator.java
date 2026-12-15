@@ -320,13 +320,9 @@ public final class LightAggregator {
         return max;
     }
 
-    /** 代表格没源时按 packed 兜底，避免 HashSet 遍历顺序影响输出。 */
+    /** 代表格没源时换一个：与自由聚类同一套「质心最近 + packed 破并列」规则，确定性且不偏离原语义。 */
     private static LightCell fallbackAnchor(List<LightCell> present) {
-        LightCell best = present.get(0);
-        for (LightCell c : present) {
-            if (c.packed() < best.packed()) best = c;
-        }
-        return best;
+        return nearestToCentroid(present);
     }
 
     /** 并列最近时取 packed 最小，代表格不随遍历顺序抖动。 */
