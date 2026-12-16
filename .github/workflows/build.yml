@@ -71,4 +71,4 @@ jobs:
         with:
           name: undergrass-jars
           path: artifacts/
-          retention-days: 1
+          retention-days: 30
